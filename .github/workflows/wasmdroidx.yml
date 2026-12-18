@@ -128,10 +128,5 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" --verify-tag --title "wasmdroidx $TAG" --notes-file - <<'NOTES'
-          ## 下载 · Download
-
-          **[迅雷网盘 · Xunlei Drive](https://pan.xunlei.com/s/VP99T0hru65U2ryiZ0r65iq_A1?pwd=ew8n)**　提取码 / Access code `ew8n`
-
-          请在网盘中选择与本页标签对应的版本。下方的 Source code 仅包含源码。
-          Select the matching version in Xunlei Drive. The Source code archives below do not include the app.
+          [下载](https://pan.xunlei.com/s/VP99T0hru65U2ryiZ0r65iq_A1?pwd=ew8n)
           NOTES

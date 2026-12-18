@@ -85,7 +85,7 @@ The apps and modules live in [dev-assets](unkernel/web/public/dev-assets). At st
 
 **Build on GitHub.** Open **Actions → wasmdroidx → Run workflow**, select a branch, and start the run. Once it succeeds, download `wasmdroidx-android17` or `wasmdroidx-Windows-x64` under **Artifacts**. Extract the outer archive to find the package and its SHA-256 checksum. Artifacts expire after seven days. Manual runs only build packages.
 
-**Publishing a version.** When you push a new tag and both builds succeed, the workflow creates a GitHub Release with the Xunlei Drive link and access code. Maintainers upload the packages to Xunlei Drive separately.
+**Publishing a version.** When you push a new tag and both builds succeed, the workflow creates a GitHub Release with only a download link in the release notes. Maintainers upload the packages separately.
 
 **Build locally**
 
