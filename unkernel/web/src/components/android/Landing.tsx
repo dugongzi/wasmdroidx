@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Aditya Salunkhe
-// The landing's words (wasmdroid-text.ts) in the column (Column.tsx), left-aligned, top to bottom: the brand row
-// (BrandRow.tsx: the wordmark; How it works, Source, About, What's new), the headline and the lead; the save slot: Load from file
-// (#load-file and its hidden file input #loadfile, both android.ts's; enabled once the visit waits for Start: a button
-// with a hint beside it when the browser holds no saved phone and the page can load a file, else a quiet link) and why
-// the last file was not loaded, with a link to its release's page (#load-release) when another kept release runs it;
-// a hairline; the rows of what Start runs (Screen: the size switch, ResSwitch.tsx, and on a version without a set of
-// every size the note of what boots fresh; Android: the version switch and its note, AndroidSwitch.tsx, with a line
-// when another served version keeps a saved phone, or 17's text on a page that serves 17 alone, where it comes after
-// Screen; Download: what Start fetches, or that it is kept); the line of how it works (#how,
-// which "How it works" scrolls to); a hairline; the requirements and the credits. The lead and the line of how it
-// works name the visit's version. Shown only in the landing phase (android.css).
+// Android landing page, shared by the wide and stacked layouts.
 import { useAndroidUi } from "../../android-ui.ts";
 import { FOOT, HEADLINE, LOAD_FILE_HINT, LOAD_FILE_LABEL, REQS, downloadRow, howSteps, leadText, openRelease, otherSavesText } from "../../wasmdroid-text.ts";
 import { UploadIcon } from "../icons.tsx";
@@ -30,13 +20,12 @@ export function Landing() {
 	const loadRelease = useAndroidUi((s) => s.loadRelease);
 	const android = useAndroidUi((s) => s.android);
 	const freshNote = useAndroidUi((s) => s.freshNote);
-	const versions = useAndroidUi((s) => s.versions);
 	const otherSaves = useAndroidUi((s) => s.otherSaves);
 	const screenRow = phase === "landing" && has1440 && (
-		<div className="cc-set"><span className="cc-label">Screen</span><ResSwitch />{freshNote && <p className="android-pop-note">{freshNote}</p>}</div>
+		<div className="cc-set"><span className="cc-label">分辨率</span><ResSwitch />{freshNote && <p className="android-pop-note">{freshNote}</p>}</div>
 	);
 	const androidRow = (
-		<div className="cc-set"><span className="cc-label">Android</span><AndroidSwitch />{otherSaves.length > 0 && <p className="android-pop-note">{otherSavesText(otherSaves)}</p>}</div>
+		<div className="cc-set"><span className="cc-label">系统版本</span><AndroidSwitch />{otherSaves.length > 0 && <p className="android-pop-note">{otherSavesText(otherSaves)}</p>}</div>
 	);
 	return (
 		<>
@@ -56,17 +45,15 @@ export function Landing() {
 					{loadRelease && <a id="load-release" className="cc-link" href={loadRelease.path}>{openRelease(loadRelease.id)}</a>}
 				</div>
 			</header>
-			<hr className="android-col-rule" />
 			{/* The running phone's switches are in the panel's Phone card: one of each mounted at a time, so their ids stay unique. */}
-			<div className="android-col-rows">
+			<section className="android-col-rows" aria-label="启动配置">
 				{/* With more than one version the version comes first: it decides which screens have a set. */}
-				{versions.length > 1 ? <>{androidRow}{screenRow}</> : <>{screenRow}{androidRow}</>}
-				{download && <div className="cc-set"><span className="cc-label">Download</span><span className="android-row-value">{download}</span></div>}
-			</div>
+				{androidRow}{screenRow}
+				{download && <div className="cc-set"><span className="cc-label">启动资源</span><span className="android-row-value">{download}</span></div>}
+			</section>
 			<p id="how" className="android-how">
 				{howSteps(android).map((step, i) => <span key={step}>{i > 0 && <i aria-hidden="true">→ </i>}{step}</span>)}
 			</p>
-			<hr className="android-col-rule" />
 			<footer className="android-foot"><span>{REQS}</span><span>{FOOT}</span></footer>
 		</>
 	);

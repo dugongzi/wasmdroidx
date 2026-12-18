@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Aditya Salunkhe
 // Android's keys and the page's quick actions once the phone runs (#android-row, in the panel: ControlPanel.tsx): first
 // the phone's state dot (StageDot.tsx; shown only while a narrow phone runs edge to edge, in the stage corner's place), Back,
-// Home, Apps, Install APK (#apkfile is its hidden file input; its title says what files work: .apk, and the bundles .apks, .xapk and .apkm; a starfield while it installs) with "?" (Will my app work?, on a stacked page only: the
+// Home, Apps, Install APK (#apkfile is its hidden file input; its title says what files work: .apk, and the bundles .apks, .xapk and .apkm; a starfield while it installs) with "?" (应用兼容性, on a stacked page only: the
 // wide panel has the link), Files (#row-files: the Files sheet; the wide panel has the tiles Add files and Get files instead, with #filesinput the portal's picker; below 640 px its icon only), Terminal (#row-term: the root terminal, the panel over the column on a wide page, the line
 // console's sheet on a stacked one; off until a shell can start: termOff; below 640 px its icon only), Theme (a moon on the dark theme, a sun on the light; below 640 px its icon only), Full screen, Off, and More (#settings), which opens the rest of the panel as a sheet
 // on a stacked page. android.ts wires #row-back, #row-home, #row-apps, #row-apk
@@ -84,15 +84,15 @@ export function PhoneRow() {
 	const termShown = useAndroidUi((s) => s.term.shown);
 	const termIsOff = useAndroidUi(termOff);
 	return (
-		<nav id="android-row" aria-label="Android's buttons" className="android-cc-keys">
+		<nav id="android-row" aria-label="手机操作" className="android-cc-keys">
 			<StageDot where="row" />
-			<button id="row-back" type="button" className={`${B} cc-item`} title="Back (Esc on the focused screen, or a right click on it, is Back too)" aria-keyshortcuts="Escape"
-				onMouseDown={keepFocus}><BackIcon size={16} />Back<kbd className="cc-kbd" aria-hidden="true">Esc</kbd></button>
-			<button id="row-home" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><HomeIcon size={16} />Home</button>
-			<button id="row-apps" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><GridIcon size={16} />Apps</button>
+			<button id="row-back" type="button" className={`${B} cc-item`} title="返回（屏幕聚焦时按 Esc，或右键点击屏幕）" aria-keyshortcuts="Escape"
+				onMouseDown={keepFocus}><BackIcon size={16} />返回<kbd className="cc-kbd" aria-hidden="true">Esc</kbd></button>
+			<button id="row-home" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><HomeIcon size={16} />主页</button>
+			<button id="row-apps" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><GridIcon size={16} />应用</button>
 			<button id="row-apk" type="button" className={`${B} cc-tile`} data-help={INSTALL_APK_TIP} aria-busy={apkBusy ? true : undefined}>
-				{apkBusy && <Starfield value={apkBusy.progress} />}<PlusIcon size={16} />{apk ? <StarLabel label={apk} /> : "Install APK"}</button>
-			<button type="button" className={`${B} cc-apk-q`} aria-label="Will my app work?" title="Will my app work?" aria-expanded={apkPanel} aria-controls="apk-panel"
+				{apkBusy && <Starfield value={apkBusy.progress} />}<PlusIcon size={16} />{apk ? <StarLabel label={apk} /> : "安装 APK"}</button>
+			<button type="button" className={`${B} cc-apk-q`} aria-label="应用兼容性" title="应用兼容性" aria-expanded={apkPanel} aria-controls="apk-panel"
 				onClick={() => uiApkPanel(!apkPanel)}>?</button>
 			<button id="row-addfiles" type="button" className={`${B} cc-tile`} data-help={ADD_FILES_TIP} disabled={off} aria-busy={sending || undefined} data-on={portal !== "closed" || undefined}
 				onClick={toggleAdd}><PortalIcon size={16} />{tile ?? ADD_FILES_LABEL}</button>
@@ -105,9 +105,9 @@ export function PhoneRow() {
 				onClick={toggleTerm}><PromptIcon size={16} /><span className="cc-term-name">{TERM_LABEL}</span></button>
 			<input id="apkfile" type="file" accept=".apk,.apks,.xapk,.apkm,application/vnd.android.package-archive,application/zip,application/octet-stream" hidden />
 			<button id="row-look" type="button" className={`${B} cc-tile`} aria-label={THEME_LABEL} onClick={look}>{theme === "dark" ? <MoonIcon size={16} /> : <SunIcon size={16} />}<span className="cc-look-name">{THEME_LABEL}</span></button>
-			<button id="row-full" type="button" className={`${B} cc-tile`} onClick={full}><FullscreenIcon on={!!document.fullscreenElement} size={16} />Full screen</button>
-			<button id="row-off" type="button" className={`${B} cc-off`}><PowerIcon size={16} />Off</button>
-			<button id="settings" type="button" className={B} aria-label="More" title="More: the state, Save my phone, Download, Restart, CPUs, screen, theme, Details, Advanced" aria-haspopup="dialog"
+			<button id="row-full" type="button" className={`${B} cc-tile`} onClick={full}><FullscreenIcon on={!!document.fullscreenElement} size={16} />全屏</button>
+			<button id="row-off" type="button" className={`${B} cc-off`}><PowerIcon size={16} />关机</button>
+			<button id="settings" type="button" className={B} aria-label="更多" title="更多操作与手机设置" aria-haspopup="dialog"
 				aria-expanded={open} aria-controls="android-settings" onClick={more}><SettingsIcon size={16} /></button>
 		</nav>
 	);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Aditya Salunkhe
-// The screen size switch, "1080p · 1440p (sharper, a little slower)": #res-1080 and #res-1440 set the store's `res`
+// The screen size switch, "1080p · 1440p 1440p 更清晰，但运行速度可能稍慢。": #res-1080 and #res-1440 set the store's `res`
 // (android.ts reacts: it stops the download and starts the other). Shown only where the site serves 1440p (has1440).
 // Once Android runs, a change asks Restart Android's question (RestartQuestion.tsx), whose Restart starts a new phone at
 // the new size; the settings' Phone card says so in its one note (SettingsPopover.tsx), so the switch has no note then.
@@ -16,13 +16,13 @@ export function ResSwitch({ running }: { running?: boolean }) {
 	if (!has1440) return null;
 	return (
 		<div className="android-res">
-			<div role="radiogroup" aria-label="Screen size" className="android-seg">
+			<div role="radiogroup" aria-label="屏幕分辨率" className="android-seg">
 				{SIZES.map(([value, label]) => (
 					<button key={value} id={`res-${value}`} type="button" role="radio" aria-checked={res === value} className="android-seg-item"
 						onClick={() => (!running ? setRes(value) : value !== res && androidUi.set({ restartAsk: { res: value } }))}>{label}</button>
 				))}
 			</div>
-			{!running && <span className="android-res-note">(sharper, a little slower)</span>}
+			{!running && <span className="android-res-note">1440p 更清晰，但运行速度可能稍慢。</span>}
 		</div>
 	);
 }

@@ -18,7 +18,7 @@ const PERCPU_TEXT = "Android ran out of per-CPU memory, so some of its services 
 export function uptimeText(ms: number): string {
 	const s = Math.max(0, Math.floor(ms / 1000));
 	const two = (n: number) => String(n).padStart(2, "0");
-	return s < 3600 ? `${Math.floor(s / 60)}m ${two(s % 60)}s` : `${Math.floor(s / 3600)}h ${two(Math.floor(s / 60) % 60)}m`;
+	return s < 3600 ? `${Math.floor(s / 60)} 分 ${two(s % 60)} 秒` : `${Math.floor(s / 3600)} 小时 ${two(Math.floor(s / 60) % 60)} 分`;
 }
 
 /**
@@ -28,16 +28,16 @@ export function uptimeText(ms: number): string {
  */
 export function stateLine(ui: Pick<AndroidUi, "cpus" | "ran" | "ended" | "net" | "runningSince">, now: number): string[] {
 	const facts: string[] = [];
-	if (ui.cpus) facts.push(`${ui.cpus} CPUs`);
-	if (ui.ran) facts.push(ui.ran);
-	if (ui.net) facts.push(`internet ${ui.net}`);
+	if (ui.cpus) facts.push(`${ui.cpus} 核`);
+	if (ui.ran) facts.push(ui.ran + "p");
+	if (ui.net) facts.push(ui.net === "on" ? "网络已开启" : "网络已关闭");
 	if (!ui.ended && ui.runningSince !== null) facts.push(uptimeText(now - ui.runningSince));
 	return facts;
 }
 
 /** The corner dot's words while the rest of Android comes in, and once none of it is left. */
-const FILLING_TEXT = "Running. Getting the rest of Android in the background";
-const READY_TEXT = "Running and fully ready: this phone needs nothing more from the network";
+const FILLING_TEXT = "运行中，正在后台下载剩余资源";
+const READY_TEXT = "运行中，系统资源已全部就绪";
 
 /**
  * The stage's corner dot (StageDot.tsx): Ended (off) once the session ended; Starting (warn) until the phone is
@@ -48,18 +48,18 @@ const READY_TEXT = "Running and fully ready: this phone needs nothing more from 
  * instead: a filling ring's share in steps of 10 %, so a screen reader is not told each MB.
  */
 export function stageDot(ui: Pick<AndroidUi, "ended" | "runningSince" | "circle" | "downloadTotal" | "pieces">): { state: "starting" | "filling" | "running" | "ready" | "ended"; tone: "warn" | "ok" | "off"; fill: number | null; text: string; label?: string } {
-	if (ui.ended) return { state: "ended", tone: "off", fill: null, text: "Ended" };
+	if (ui.ended) return { state: "ended", tone: "off", fill: null, text: "已停止" };
 	if (ui.runningSince === null) {
 		const c = ui.circle, all = ui.downloadTotal ?? 0;
 		const [got, total] = c.kind === "downloading" ? [c.got, c.total] : [all, all];
-		return { state: "starting", tone: "warn", fill: null, text: `Starting: getting Android${total > 0 ? ` (${MB(got)} of ${MB(total)} MB)` : ""}` };
+		return { state: "starting", tone: "warn", fill: null, text: `正在准备 Android${total > 0 ? ` (${MB(got)} / ${MB(total)} MB)` : ""}` };
 	}
 	const p = ui.pieces;
-	if (p?.network) return { state: "running", tone: "ok", fill: null, text: "Running" };
+	if (p?.network) return { state: "running", tone: "ok", fill: null, text: "运行中" };
 	if (p?.done) return { state: "ready", tone: "ok", fill: null, text: READY_TEXT };
 	if (!p || p.total <= 0) return { state: "filling", tone: "ok", fill: 0, text: FILLING_TEXT };
 	const fill = Math.min(1, p.got / p.total);
-	return { state: "filling", tone: "ok", fill, text: `${FILLING_TEXT}: ${MB(p.got)} of ${MB(p.total)} MB`, label: `${FILLING_TEXT}: ${Math.floor(fill * 10 + 1e-9) * 10}%` };
+	return { state: "filling", tone: "ok", fill, text: `${FILLING_TEXT}: ${MB(p.got)} / ${MB(p.total)} MB`, label: `${FILLING_TEXT}: ${Math.floor(fill * 10 + 1e-9) * 10}%` };
 }
 
 /**

@@ -34,7 +34,7 @@ export function Phone() {
 			<div className="android-frame" onPointerDown={uiPhonePress}>
 				<div className="android-screen">
 					<canvas id="fb" width={width} height={height} tabIndex={0} hidden={error}
-						aria-label="Android's screen: press and drag to touch, right click for Back, keys type once it has the focus" />
+						aria-label="Android 屏幕，点击或拖动模拟触控，右键返回，聚焦后可使用键盘输入" />
 					<Circle hide={phase !== "landing" || error} />
 					<FilesHud where="phone" />
 				</div>

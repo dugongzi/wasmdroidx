@@ -161,16 +161,18 @@ test("the mascot is the favicon and sits left of the wordmark, its URL from Vite
 	assert.match(icons[0] as string, /type="image\/svg\+xml"[^>]*wasmdroid-mascot\.svg/);
 	const row = component("BrandRow.tsx");
 	assert.match(row, /import \w+ from "[^"]*wasmdroid-mascot\.svg\?url"/);
+	assert.match(html, /<title>wasmdroidx /);
+	assert.match(row, /wasm<span>droidx<\/span>/);
 	const img = row.indexOf('<img src={MASCOT_URL} width={56} height={56} alt=""');
 	assert.ok(img >= 0 && img < row.indexOf('className="android-brand"'));
 	const sha = (p: string): string => createHash("sha256").update(readFileSync(p)).digest("hex");
-	assert.equal(sha(`${web}src/assets/wasmdroid-mascot.svg`), "687b118b7ed76790dd94867a2ea6101f89ffa087a93b5ad714ba0202867eb2fd");
+	assert.equal(sha(`${web}src/assets/wasmdroid-mascot.svg`), "1268e6449a0b1a9395705660d98d01e4ecaa16a31c2b90ecc1886b51631889fa");
 });
 
 test("the page's description names no Android version: the page serves more than one", () => {
 	const html = readFileSync(`${web}android.html`, "utf8");
 	const meta = html.match(/<meta name="description" content="([^"]*)" \/>/);
-	assert.equal(meta?.[1], "Android, running entirely in your browser: a real Android phone (LineageOS) in this tab, on a Linux kernel compiled to WebAssembly. Built on unkernel.");
+	assert.equal(meta?.[1], "直接在浏览器中启动 Android，无需安装应用。系统在本机运行，支持导入手机存档。");
 	assert.ok(!/Android 1\d|LineageOS \d/.test(meta[1]));
 	// Nor does its head comment.
 	assert.ok(!/Android 1\d|LineageOS \d/.test(html), "no version anywhere in android.html");
@@ -186,7 +188,7 @@ test("the wordmark is Jersey 10, served by the page", () => {
 	const brand = css.match(/\.android-brand \{[^}]*\}/)?.[0] ?? "";
 	assert.match(brand, /font-family: "kw-wordmark",/);
 	assert.match(brand, /font-size: 32px/);
-	assert.match(css, /\.android-brand-row img \{[^}]*width: 55\.5px; height: 55\.5px/);
+	assert.match(css, /\.android-brand-row img \{[^}]*width: 56px; height: 56px/);
 	const sha = (p: string): string => createHash("sha256").update(readFileSync(p)).digest("hex");
 	assert.equal(sha(`${web}src/assets/fonts/jersey10-latin.woff2`), "c7ea08dca3e711a1e30c3d8faec7e2a50c08f32cfbc0f01f38e456cfdd11983b");
 	assert.ok(readFileSync(`${web}src/assets/fonts/OFL.txt`, "utf8").startsWith("Copyright 2023 The Soft Type Project Authors"));

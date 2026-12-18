@@ -128,6 +128,9 @@ export interface FilesApi {
 }
 
 export interface AndroidUi {
+	developerProgress?: string;
+	developerBusy?: boolean;
+	readDeveloperStatus?: () => Promise<string[]>;
 	/** The status lines, a copy of android.ts's state (uiStatus: at most one a frame). */
 	status: Record<string, string>;
 	/** The toast (uiToast). */

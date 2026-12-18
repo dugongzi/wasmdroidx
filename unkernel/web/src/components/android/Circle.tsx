@@ -70,13 +70,13 @@ export function Circle({ hide }: { hide: boolean }) {
 				<button id="delete" type="button" className="android-textbtn" onClick={() => androidUi.set({ confirmDelete: "circle", noStorage: false })}>{DELETE_LABEL}</button>
 			))}
 			{c.kind === "deleted" && !shared && <button id="download-again" type="button" className="btn btn-sm" onClick={() => location.reload()}>{DOWNLOAD_AGAIN}</button>}
-			{c.kind === "ready" && !shared && TEST_SITE && <button id="boot-fresh" type="button" className="btn btn-sm android-fresh">Boot fresh</button>}
-			{(c.kind === "phone" || c.kind === "inapp") && <button id="copy-link" type="button" className="btn btn-sm">Copy link</button>}
+			{c.kind === "ready" && !shared && TEST_SITE && <button id="boot-fresh" type="button" className="btn btn-sm android-fresh">冷启动</button>}
+			{(c.kind === "phone" || c.kind === "inapp") && <button id="copy-link" type="button" className="btn btn-sm">复制链接</button>}
 			{(c.kind === "phone" || c.kind === "inapp") && copyText && (
-				<input id="copy-link-text" className="android-copytext" type="text" readOnly value={copyText} aria-label="The link, to copy by hand"
+				<input id="copy-link-text" className="android-copytext" type="text" readOnly value={copyText} aria-label="手动复制链接"
 					onFocus={(e) => e.currentTarget.select()} />
 			)}
-			{!shared && (c.kind === "failed" || c.kind === "captcha-failed") && <button id="retry" type="button" className="btn btn-sm">Retry</button>}
+			{!shared && (c.kind === "failed" || c.kind === "captcha-failed") && <button id="retry" type="button" className="btn btn-sm">重试</button>}
 			{!shared && report && (c.kind === "gpu" || c.kind === "failed" || c.kind === "captcha-failed" || c.kind === "unsupported") && <ReportLinks links={report} />}
 		</div>
 	);

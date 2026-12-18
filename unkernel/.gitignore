@@ -9,4 +9,5 @@ web/.wland-local/
 web/.vercel/
 web/kernel/
 web/public/distros/
+web/public/dev-assets/
 tmp/

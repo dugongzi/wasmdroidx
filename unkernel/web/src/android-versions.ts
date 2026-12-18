@@ -42,6 +42,7 @@ export interface VersionFacts {
 }
 
 // The site assembly finds each file by name, so the paths stay literal.
+export const developerLocal = typeof __KW_WASMDROID_LOCAL__ !== "undefined" && __KW_WASMDROID_LOCAL__;
 export const VERSIONS: Record<AndroidVersion, VersionFacts> = {
 	"15": {
 		lineage: "22.2",
@@ -73,9 +74,9 @@ export const VERSIONS: Record<AndroidVersion, VersionFacts> = {
 		lineage: "24",
 		patch: "November 2026",
 		build: "https://github.com/jqssun/android-lineage-qemu/releases/tag/v2026.11.29",
-		disk: { name: "android", version: "gpu1" },
-		savedDir: "wasmdroid-saved",
-		storeDir: "wasmdroid",
+		disk: { name: developerLocal ? "android-dev" : "android", version: "gpu1" },
+		savedDir: developerLocal ? "wasmdroid-saved-dev" : "wasmdroid-saved",
+		storeDir: developerLocal ? "wasmdroid-dev" : "wasmdroid",
 		sets: "/lineage/v10/17/sets.json",
 		gpu: "/lineage/v10/17/gpu.json",
 		set: { "1080": "/lineage/v10/17/1080/set.json", "1440": "/lineage/v10/17/1440/set.json" },

@@ -11,36 +11,36 @@ import type { RelayUse } from "./wasmdroid-relay.ts";
 import { RES, defaultRestore, type Circle, type Res } from "./wasmdroid-visit.ts";
 import { LOCAL_RUN } from "./wasmdroid.ts";
 
-export const HEADLINE = "Android, running entirely in your browser.";
+export const HEADLINE = "在浏览器里运行 Android";
 /** The landing's lead, for the visit's version. */
 export const leadText = (v: AndroidVersion) =>
-	`A real Android ${v} phone, booted inside this tab. No app to install, no server running it: Linux compiled to WebAssembly runs it on your own device.`;
+	`无需安装应用。Android ${v} 通过 WebAssembly 在本机运行，关闭页面前请保存进度。`;
 /** The line of how it works (#how, in the column), as its steps, for the visit's version. */
-export const howSteps = (v: AndroidVersion) => ["Your browser", "Linux in WebAssembly", `Android ${v}`, "your screen"] as const;
-export const REQS = "Chrome or Edge on a computer, or Chrome on an Android phone";
+export const howSteps = (v: AndroidVersion) => ["浏览器", "WebAssembly 上的 Linux", `Android ${v}`, "屏幕"] as const;
+export const REQS = "建议在电脑上使用 Chrome 或 Edge，安卓手机请使用 Chrome。";
 /** The Android row of the landing's column when the page serves 17 alone. */
 export const ANDROID_VERSION = "17 · LineageOS 24";
 /** The note under the Android switch (AndroidSwitch.tsx): the version's LineageOS and patch month, and where Google sign-in fails. */
 export const versionNote = (f: Pick<VersionFacts, "lineage" | "patch" | "signIn">) =>
-	`LineageOS ${f.lineage} · security patches from ${f.patch}${f.signIn ? "" : " · Google sign-in does not work on this version"}`;
+	`LineageOS ${f.lineage} · 安全补丁 ${f.patch.replace(/(October|November) (\d{4})/, (_, month, year) => year + " 年 " + (month === "October" ? 10 : 11) + " 月")}${f.signIn ? "" : " · 不支持 Google 登录"}`;
 /** The Screen note of a version whose saved phone is 1440p at 4 CPUs, at the visit's `cpus`; `min`: a fresh boot's minutes, where measured. */
 export const freshBootNote = (cpus: number, min: number | undefined) => {
-	const about = min === undefined ? "" : ` (about ${min} min)`;
-	return cpus === 8 ? `Saved phone at 1440p with 4 CPUs. 8 CPUs boot fresh${about}.` : `Saved phone at 1440p. 1080p boots fresh${about}.`;
+	const about = min === undefined ? "" : `（约 ${min} 分钟）`;
+	return cpus === 8 ? `预设存档使用 1440p 和 4 核，8 核需冷启动${about}。` : `预设存档使用 1440p，1080p 需冷启动${about}。`;
 };
 /** The landing's Screen note: a version without a set of every screen size at `cpus` (defaultRestore: 15, 16) says what boots fresh; else none. */
 export const setNote = (v: AndroidVersion, cpus: CpuCount): string | null =>
 	(Object.keys(RES) as Res[]).every((r) => defaultRestore(v, r, cpus) !== null) ? null : freshBootNote(cpus, FRESH_BOOT_MIN[v]);
 /** The question a pick of another version asks while a phone runs (AndroidQuestion.tsx), its note and its buttons (and CANCEL_LABEL). */
-export const switchAsk = (v: AndroidVersion) => `Switch to Android ${v}?`;
-export const SWITCH_NOTE = "This phone stops. Save it first to continue it later: changes you did not save are gone.";
-export const SAVE_AND_SWITCH = "Save and switch";
-export const SWITCH_LABEL = "Switch";
+export const switchAsk = (v: AndroidVersion) => `切换到 Android ${v}？`;
+export const SWITCH_NOTE = "切换后当前手机将停止运行，未保存的更改会丢失。";
+export const SAVE_AND_SWITCH = "保存并切换";
+export const SWITCH_LABEL = "切换";
 /** Save and switch's dialog (AndroidQuestion.tsx): its title, then its title once the save and the download ended; its note; Switch now. */
-export const switchingTitle = (v: AndroidVersion) => `Switching to Android ${v}`;
-export const openingTitle = (v: AndroidVersion) => `Opening Android ${v}…`;
+export const switchingTitle = (v: AndroidVersion) => `正在切换至 Android ${v}`;
+export const openingTitle = (v: AndroidVersion) => `正在打开 Android ${v}…`;
 export const switchingNote = (v: AndroidVersion) => `This phone runs on until it is saved. Then the page opens Android ${v} after the download, or at once with Switch now.`;
-export const SWITCH_NOW = "Switch now";
+export const SWITCH_NOW = "立即切换";
 /** Its two rows' words: the save of version `v`'s phone, and the download of version `v`'s files (until the switch when it did not run). */
 export const savingRow = (v: AndroidVersion) => `Saving your Android ${v} phone…`;
 export const savedRow = (v: AndroidVersion) => `Your Android ${v} phone is saved`;
@@ -50,41 +50,41 @@ export const AFTER_SWITCH = "after the switch";
 /** About's first line (AboutSheet.tsx), for the visit's version. */
 export const aboutText = (v: AndroidVersion) =>
 	`LineageOS ${VERSIONS[v].lineage} (Android ${v}) on a real Linux kernel compiled to WebAssembly. It runs here, in this browser tab.`;
-export const FOOT = "built on unkernel · open source";
+export const FOOT = "基于 unkernel 构建 · 开源项目";
 /** The footer on every page: who wasmdroid is not. */
-export const LEGAL_FOOT = "wasmdroid is an independent open-source project. It is not affiliated with, endorsed or sponsored by Google LLC, the LineageOS project or microG. Android and Google Play are trademarks of Google LLC.";
-export const LEGAL_LINK = "Legal";
-export const LICENCES_LINK = "Licences";
-export const REPORT_LABEL = "Email us the report";
+export const LEGAL_FOOT = "wasmdroidx 是独立开源项目，与 Google LLC、LineageOS 项目及 microG 无关联，亦未获其背书或赞助。Android 和 Google Play 是 Google LLC 的商标。";
+export const LEGAL_LINK = "法律声明";
+export const LICENCES_LINK = "开源许可";
+export const REPORT_LABEL = "邮件发送报告";
 /** The running panel's link that shows the report's two links (REPORT_LABEL, GMAIL_LABEL). */
-export const REPORT_PROBLEM_LABEL = "Report a problem";
-export const GMAIL_LABEL = "open in Gmail";
-export const GPU_TEXT = "This device's GPU cannot run wasmdroid yet.";
-export const BRAVE_TEXT = "Brave's Shields change what this browser reports about its GPU, so wasmdroid cannot run. Turn Shields off for wasmdroid.dev, then reload.";
+export const REPORT_PROBLEM_LABEL = "反馈问题";
+export const GMAIL_LABEL = "使用 Gmail 打开";
+export const GPU_TEXT = "此设备的图形处理器暂不支持运行 wasmdroidx。";
+export const BRAVE_TEXT = "请在 Brave 中关闭此站点的防护功能，然后刷新页面，以便正确检测显卡。";
 /** The landing's notice after a start that never finished: the device ran out of memory. */
 export const lastStoppedText = (mobile: boolean): string =>
 	mobile
-		? "Your last visit stopped while Android was starting: your phone ran out of memory. Close other apps and tabs, then try again, or use a computer."
-		: "Your last visit stopped while Android was starting: this computer ran out of memory. Close other apps and tabs, then try again.";
+		? "上次启动时内存不足，请关闭其他应用和标签页后重试。"
+		: "上次启动时内存不足，请关闭其他应用和标签页后重试。";
 /** The warning before Start on a device with 2 GB of memory or less (navigator.deviceMemory); null otherwise. */
 export const lowMemoryText = (memory: number | undefined, mobile: boolean): string | null => {
 	if (memory === undefined || !Number.isFinite(memory) || memory <= 0 || memory > 2) return null;
 	return mobile
-		? "Your phone has 2 GB of memory or less, so Android may run out of memory while it starts. Close other apps and tabs before Start, or use a computer."
-		: "This computer has 2 GB of memory or less, so Android may run out of memory while it starts. Close other apps and tabs before Start.";
+		? "设备内存不超过 2 GB，启动前请关闭其他应用和标签页。"
+		: "设备内存不超过 2 GB，启动前请关闭其他应用和标签页。";
 };
 /** What the circle says in an app's built-in browser. */
-export const INAPP_TEXT = "This app's built-in browser cannot run wasmdroid. Open wasmdroid.dev in Chrome.";
-export const PHONES_TEXT = "wasmdroid does not run on iPhone or iPad yet. Open wasmdroid.dev on a computer, or in Chrome on an Android phone.";
+export const INAPP_TEXT = "当前应用内置浏览器无法运行 wasmdroidx，请用 Chrome 打开。";
+export const PHONES_TEXT = "暂不支持 iPhone 和 iPad。请使用电脑或安卓手机上的 Chrome。";
 
 /** What About says about the phone's internet (its Wisp server). */
 export const INTERNET_TEXT = "The phone's internet goes through wasmdroid's server in Finland. Each visitor gets up to 3 MB/s.";
 
 /** What About says about a local run's internet: its relay is on the person's own computer (`host`). */
-export const localInternetText = (host: string): string => `The phone's internet goes through your own connection: the relay at ${host} runs on this computer, with no speed cap.`;
+export const localInternetText = (host: string): string => `手机通过本机中继 ${host} 联网，不限速。`;
 
 /** The circle's title while the session starts: the human check on the site, nothing of the kind on a local run. */
-export const checkingText = (local: boolean): string => (local ? "Getting ready…" : "Checking you're human…");
+export const checkingText = (local: boolean): string => (local ? "正在准备…" : "正在进行人机验证…");
 
 /** "Will my app work?": what works, and what does not. */
 export const APK_WORKS = [
@@ -114,16 +114,16 @@ export type Kept = { bytes: number; memory?: boolean };
 export const MB = (n: number) => Math.round(n / 1e6);
 
 /** Delete and Restart Android: the controls' words (Circle.tsx, SettingsPopover.tsx). */
-export const DELETE_LABEL = "Delete";
-export const CANCEL_LABEL = "Cancel";
-export const DOWNLOAD_AGAIN = "Download again";
-export const deleteAsk = (bytes: number) => `Delete ${MB(bytes)} MB? Your next visit downloads it again.`;
-export const DELETED_TEXT = "Deleted. Nothing is kept in this browser.";
+export const DELETE_LABEL = "删除";
+export const CANCEL_LABEL = "取消";
+export const DOWNLOAD_AGAIN = "重新下载";
+export const deleteAsk = (bytes: number) => `删除 ${MB(bytes)} MB 缓存并清除手机数据盘？此操作无法撤销。`;
+export const DELETED_TEXT = "已删除，本浏览器不再保留数据。";
 /** Versions in words: "16", "15 and 16", "15, 16 and 17". */
 const versionsWords = (vs: readonly AndroidVersion[]) => (vs.length < 2 ? vs.join("") : `${vs.slice(0, -1).join(", ")} and ${vs.at(-1)}`);
 /** The landing's line when other served versions keep a saved phone (`vs`, ascending): where to continue it. */
 export const otherSavesText = (vs: readonly AndroidVersion[]) =>
-	(vs.length === 1 ? `Your Android ${vs[0]} saved phone is kept: switch to ${vs[0]} to continue it.` : `Your Android ${versionsWords(vs)} saved phones are kept: switch to one to continue it.`);
+	`Android ${vs.join("、")} 的存档已保留，切换到对应版本即可继续。`;
 /**
  * What the circle says after the full Delete: DELETED_TEXT, or what stays of the other versions (deleteOthers): their
  * saved phones, and the files of those another tab runs.
@@ -136,25 +136,25 @@ export function deletedText(o?: { stays: readonly AndroidVersion[]; skipped: rea
 	return out.join(" ");
 }
 /** What the circle says after Delete download, when the browser's saved phone stays. */
-export const DELETED_SAVE_KEPT = "Deleted the download. Your saved phone stays in this browser.";
+export const DELETED_SAVE_KEPT = "下载资源已删除，手机存档仍保留在浏览器中。";
 /**
  * What it says after Delete download of version `v` with no saved phone of it, on a page that serves more than one
  * version, when another version keeps files (wasmdroid-delete.ts othersKeep).
  */
 export const deletedDownload = (v: AndroidVersion) => `Deleted Android ${v}'s download. Other Android versions' files stay.`;
-export const RESTART_LABEL = "Restart Android";
-export const RESTART_NOTE = "Starts again from the saved home screen. Apps you installed are gone.";
+export const RESTART_LABEL = "重启 Android";
+export const RESTART_NOTE = "Android 将重新启动，请先保存当前进度。";
 /** RESTART_NOTE when the browser has a saved phone: the reload offers it again, and never picks for the visitor. */
-export const RESTART_NOTE_SAVED = "Reloads the page, which offers your saved phone again. What changed since that save is gone.";
+export const RESTART_NOTE_SAVED = "刷新后可继续使用已有存档。上次保存后的更改会丢失。";
 /** Restart's note: RESTART_NOTE, or RESTART_NOTE_SAVED with a saved phone in the browser. */
 export const restartNote = (hasSave: boolean) => (hasSave ? RESTART_NOTE_SAVED : RESTART_NOTE);
 /** The question Restart Android asks first (RestartQuestion.tsx), with RESTART_NOTE. */
-export const RESTART_ASK = "Restart Android?";
-export const DELETE_DOWNLOAD_LABEL = "Delete download";
-export const deleteDownloadNote = (bytes: number) => `Stops Android and deletes the ${MB(bytes)} MB this browser keeps for wasmdroid`;
-export const DELETE_OTHER_TAB = "wasmdroid is open in another tab. Close the other wasmdroid tab first, then retry.";
-export const deleteFailed = (why: string) => `Could not delete: ${why}. Close other wasmdroid tabs, then retry.`;
-export const NO_STORAGE = "This browser refused the page's storage, so it cannot do this. Reload the page instead.";
+export const RESTART_ASK = "重启 Android？";
+export const DELETE_DOWNLOAD_LABEL = "删除下载资源";
+export const deleteDownloadNote = (bytes: number) => `停止 Android 并删除浏览器中缓存的 ${MB(bytes)} MB 资源。`;
+export const DELETE_OTHER_TAB = "wasmdroidx is open in another tab. Close the other wasmdroidx tab first, then retry.";
+export const deleteFailed = (why: string) => `Could not delete: ${why}. Close other wasmdroidx tabs, then retry.`;
+export const NO_STORAGE = "浏览器拒绝了存储请求，请重新加载页面。";
 /** A download kept in storage (not only in memory) can be deleted. */
 export const canDelete = (kept: Kept | null | undefined): boolean => !!kept && !kept.memory;
 /**
@@ -162,24 +162,24 @@ export const canDelete = (kept: Kept | null | undefined): boolean => !!kept && !
  * visit fetches before Start (null while unknown: no row). Files kept in memory only download again on the next visit.
  */
 export const downloadRow = (total: number | null, kept: Kept | null): string | null =>
-	canDelete(kept) ? "kept in this browser" : total === null ? null : `${MB(total)} MB before Start`;
+	canDelete(kept) ? "已缓存在本机" : total === null ? null : `启动前下载 ${MB(total)} MB`;
 
 /** The time of day (HH:MM) of `d` in `tz` (an IANA zone; default this browser's). */
 export const clock = (d: Date, tz?: string) =>
 	new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(d);
 
 /** Save my phone (the running panel's primary tile) and what it shows (SaveCards.tsx). */
-export const SAVE_PHONE_LABEL = "Save my phone";
+export const SAVE_PHONE_LABEL = "保存手机";
 /** The card after a save: its title, its facts (savedFacts) and its button. */
 export const SAVED_TITLE = "Saved in this browser";
 export const NOT_NOW = "Not now";
 /** The question before a save that replaces another phone's save (with replaceNote), and its button. */
-export const REPLACE_ASK = "Replace your saved phone?";
+export const REPLACE_ASK = "替换已有存档？";
 /** REPLACE_ASK naming version `v` (a loaded file's, when it is not the visit's); null: REPLACE_ASK. */
 export const replaceAskOf = (v: AndroidVersion | null) => (v ? `Replace your Android ${v} saved phone?` : REPLACE_ASK);
 /** `when` the saved phone was made (savedWhen); null: a saved phone this page cannot read, with no time it can read. */
 export const replaceNote = (when: string | null) => (when ? `The phone saved ${when} is replaced by this one.` : "The saved phone this page cannot read is replaced by this one.");
-export const REPLACE_LABEL = "Replace";
+export const REPLACE_LABEL = "替换";
 /** A save's size: MB under a gigabyte, else GB with one decimal. */
 export const sizeText = (bytes: number) => (bytes < 999.5e6 ? `${MB(bytes)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 /** The saved card's facts: the save's size and the time of day it was made (in `tz`). */
@@ -191,18 +191,18 @@ export const roomLine = (free: number, need: number) =>
 export const receiveNoRoom = (free: number, need: number) => `this browser keeps too little for it (${sizeText(free)} free, ${sizeText(need)} needed)`;
 
 /** The running panel's second save tile (a save, then its download), the saved card's question and button, and the line under them. */
-export const DOWNLOAD_LABEL = "Download";
+export const DOWNLOAD_LABEL = "下载存档";
 export const DOWNLOAD_ASK = "Download a copy?";
 export const DOWNLOAD_COPY = "Download a copy";
 export const COPY_PRIVATE = "A copy holds the phone's accounts and logins. Keep it private.";
 /** Before the link to a copy made for want of room, should the browser have held its download back. */
 export const COPY_FALLBACK = "If your copy did not download, take it here:";
 /** Delete's question, when the browser has a saved phone: its copy first. */
-export const DOWNLOAD_FIRST = "Download a copy first";
+export const DOWNLOAD_FIRST = "先下载备份";
 /** Before Start: a downloaded copy (a .wasmdroid file) becomes the browser's saved phone and continues. */
-export const LOAD_FILE_LABEL = "Load from file";
+export const LOAD_FILE_LABEL = "导入存档";
 /** Beside the Load from file button on the landing, when nothing is saved in this browser. */
-export const LOAD_FILE_HINT = "Have a downloaded phone? Open its .wasmdroid file, or drop it on this page.";
+export const LOAD_FILE_HINT = "选择 .wasmdroid 文件，或将其拖到页面上。";
 /** The question when the phone's screen size is switched (`size`: the switch's label, 1080p or 1440p). */
 export const screenAsk = (size: string) => `Switch to ${size}?`;
 /** The note under that question; `hasSave`: the browser holds a saved phone (readable or not), which stays. */
@@ -210,16 +210,16 @@ export const screenNote = (size: string, hasSave: boolean) =>
 	`Android restarts from its home screen at ${size}. Changes you did not save are gone.${hasSave ? " Your saved phone stays in this browser." : ""}`;
 /** Hover help of Save my phone (#row-save). */
 /** The switch of dark and light: its tile, and the settings row. */
-export const THEME_LABEL = "Theme";
+export const THEME_LABEL = "主题";
 /** The settings' Phone group (SettingsPopover.tsx): its title, and the one note under its card. */
-export const PHONE_LABEL = "Phone";
+export const PHONE_LABEL = "手机设置";
 /** The note under the Phone card; `screen`: the card has the Screen row. */
-export const phoneRestartNote = (screen: boolean) => (screen ? "Changing CPUs or Screen restarts Android." : "Changing CPUs restarts Android.");
-export const SAVE_PHONE_TIP = "Saves this phone in this browser, with its apps and files. Next time you open wasmdroid, Continue picks up here.";
+export const phoneRestartNote = (screen: boolean) => (screen ? "更改核心数或分辨率会重启 Android。" : "更改核心数会重启 Android。");
+export const SAVE_PHONE_TIP = "将手机、应用和文件保存在此浏览器中，下次可从这里继续。";
 /** Hover help of Download (#row-download). */
-export const DOWNLOAD_TIP = "Saves this phone, then downloads it as a .wasmdroid file. Open it later with Load from file, here or in another browser. It holds your logins: keep it private.";
+export const DOWNLOAD_TIP = "将手机保存为 .wasmdroid 文件，可在其他浏览器导入。文件包含登录信息，请妥善保管。";
 /** Hover help of Install APK (#row-apk). */
-export const INSTALL_APK_TIP = "Installs one app file: an .apk built for 64-bit ARM (arm64-v8a) or with no native code, or an app bundle (.apks, .xapk or .apkm). Pick a file, or drop it anywhere on the page.";
+export const INSTALL_APK_TIP = "选择或拖入适用于 ARM64 或不含原生代码的 APK，也支持 .apks、.xapk 和 .apkm 格式。";
 /** A file that was not loaded (`why`: its refusal, a sentence's own end dropped); the browser's saved phone is unchanged. */
 export const fileRefused = (why: string) => `This file was not loaded: ${why.replace(/\.$/, "")}.`;
 /** Why a .wasmdroid file dropped or picked while a phone runs, or before the visit can start one, is not loaded. */
@@ -236,30 +236,30 @@ export const dayOf = (d: Date, tz?: string) => new Intl.DateTimeFormat("en-CA", 
 export function savedWhen(made: Date, now: Date, tz?: string): string {
 	const day = dayOf(made, tz), today = dayOf(now, tz), at = clock(made, tz);
 	const ago = Math.round((Date.parse(today) - Date.parse(day)) / 864e5);
-	if (ago === 0) return `today ${at}`;
-	if (ago === 1) return `yesterday ${at}`;
-	const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }), timeZone: tz }).format(made);
-	return `on ${date} ${at}`;
+	if (ago === 0) return `今天 ${at}`;
+	if (ago === 1) return `昨天 ${at}`;
+	const date = new Intl.DateTimeFormat("zh-CN", { day: "numeric", month: "short", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }), timeZone: tz }).format(made);
+	return `${date} ${at}`;
 }
 
 /** The welcome card (SaveCards.tsx WelcomeCard): a visit that finds a saved phone this page continues. */
-export const WELCOME_TITLE = "Welcome back. Your phone is saved in this browser.";
+export const WELCOME_TITLE = "欢迎回来，已找到本机存档";
 /** The welcome card's facts: when the phone was saved (savedWhen), its size, its Android version, its CPUs and screen. */
 export const welcomeFacts = (when: string, bytes: number, cpus: number, width: number, height: number, android: AndroidVersion) =>
-	`${when} · ${sizeText(bytes)} · Android ${android} · ${cpus} CPUs · ${width}x${height}`;
-export const WELCOME_ASK = "Continue where you left off?";
-export const CONTINUE_LABEL = "Continue my phone";
-export const START_NEW_LABEL = "Start a new phone";
-export const DELETE_SAVE_LABEL = "Delete save";
+	`${when} · ${sizeText(bytes)} · Android ${android} · ${cpus} 核 · ${width} × ${height}`;
+export const WELCOME_ASK = "要从上次保存的位置继续吗？";
+export const CONTINUE_LABEL = "继续使用";
+export const START_NEW_LABEL = "启动新手机";
+export const DELETE_SAVE_LABEL = "删除存档";
 /** The Start ring's word when a press continues the saved phone. */
-export const CONTINUE_RING = "Continue";
+export const CONTINUE_RING = "继续";
 /** The question before Delete save (with DELETE_SAVE_NOTE). */
-export const DELETE_SAVE_ASK = "Delete your saved phone?";
-export const DELETE_SAVE_NOTE = "This cannot be undone.";
+export const DELETE_SAVE_ASK = "删除手机存档？";
+export const DELETE_SAVE_NOTE = "此操作无法撤销。";
 /** The line Delete's question adds when the browser has a saved phone, which that Delete removes too. */
-export const deleteSavedLine = (when: string, bytes: number) => `This also deletes your saved phone (${when}, ${sizeText(bytes)}).`;
+export const deleteSavedLine = (when: string, bytes: number) => `同时删除手机存档（${when}，${sizeText(bytes)}）。`;
 /** deleteSavedLine for a saved phone this page cannot read (`when` it was made, if that could be read). */
-export const deleteUnreadableLine = (when: string | null) => `This also deletes the saved phone this page cannot read${when ? ` (${when})` : ""}.`;
+export const deleteUnreadableLine = (when: string | null) => `同时删除无法读取的存档${when ? ` (${when})` : ""}。`;
 /**
  * The card of a visit whose browser holds a saved phone this page cannot read (another format, a newer release's, a
  * damaged one): the release it names, when that could be read. Delete save goes with it, and on a release's own page
@@ -267,7 +267,7 @@ export const deleteUnreadableLine = (when: string | null) => `This also deletes 
  */
 export const unreadableLine = (release: string | null) =>
 	release ? `Your saved phone is on ${release}, and this page cannot read it.` : "This browser holds a saved phone this page cannot read.";
-export const OPEN_LATEST = "Open the latest wasmdroid";
+export const OPEN_LATEST = "Open the latest wasmdroidx";
 /** Why the saved phone was not downloaded: this page cannot read it. */
 export const SAVED_UNREADABLE = "this page cannot read the saved phone";
 /** Another tab holds the saved phone (its one-tab lock), so this one changes nothing. */
@@ -295,7 +295,7 @@ export const goneLine = (old: string) => `Your saved phone is on ${old}, which t
 export const newerLine = (old: string) => `Your saved phone is on ${old}, a newer release than this page.`;
 /** Why a loaded file of another kept release is not loaded here (fileRefused's `why`), and the link to that release's page. */
 export const fileOnRelease = (old: string) => `its phone runs on ${old}; open ${old} and load it there`;
-export const openRelease = (old: string) => `Open ${old}`;
+export const openRelease = (old: string) => `打开 ${old}`;
 /** Why a loaded file whose build no kept release runs is not loaded. */
 export const fileGone = (old: string) => `its phone is on ${old}, which this site no longer runs`;
 
@@ -307,10 +307,10 @@ export const SAVE_WAITS_WAKE = "waiting for the phone to finish starting";
 /** Why Off, Stop, Restart, a screen change or Delete download waits: a save runs (or a file loads into the browser). */
 export const SAVE_HOLDS = "A save runs. Off, Restart and a reload wait until it is done.";
 /** Share: the tile, its question and warning, the sender's card and the receiver's, and why a share ends. */
-export const SHARE_LABEL = "Share";
+export const SHARE_LABEL = "分享";
 export const SHARE_TIP = "Sends a copy of this phone to someone on a call with you. They go on with it in their own browser.";
 /** Share is beta for now: the tile's badge, and its hint (the tile's description, first in its hover help). */
-export const SHARE_BETA_LABEL = "Beta";
+export const SHARE_BETA_LABEL = "测试版";
 export const SHARE_BETA_HINT = "Experimental: Share is still a work in progress, so expect some bugs.";
 export const SHARE_ASK = "Share your phone?";
 export const SHARE_WARNING = "They get everything in this phone: your accounts, logins, messages and 2FA codes. Some apps may sign one of the two phones out. Each of you sees the other's internet address. Share only with someone you trust.";
@@ -353,7 +353,7 @@ export const RECEIVE_WAITS = "A phone is loading into this browser. Open the lin
 export const SHARE_HOLDS = "A share runs. Restart and a reload wait until it is done or cancelled.";
 /** The share card's end when the saved phone is no longer the one the share's save made. */
 export const SHARE_SAVED_CHANGED = "The share stopped: the saved phone changed before it was sent. Press Share to try again.";
-export const SHARE_ABOUT = "Share sends your phone straight from your browser to theirs, encrypted. wasmdroid keeps nothing of it.";
+export const SHARE_ABOUT = "Share sends your phone straight from your browser to theirs, encrypted. wasmdroidx keeps nothing of it.";
 const NO_PATH = "Your browsers could not connect directly. Some networks block it, such as phone networks, offices and hotels.";
 const NEW_LINK = "Make a new link to try again.";
 /**
@@ -376,7 +376,7 @@ export function shareEndText(side: Side, why: EndWhy, note?: string, joined = fa
 		case "no-path": return send ? `${NO_PATH} Download a copy and send them the file instead.` : `${NO_PATH} Ask the sender for a downloaded copy instead.`;
 		case "gone": return send ? `The share stopped: the link no longer works. ${NEW_LINK}` : "This link has expired or was used already. Ask the sender for a new link.";
 		case "taken": return send ? `The share stopped: the link no longer works. ${NEW_LINK}` : "Someone else opened this link first. Tell the sender, and ask for a new link.";
-		case "unreachable": return send ? "Could not reach wasmdroid's share service. Check your connection, then make a new link." : "Could not reach wasmdroid's share service. Check your connection, then open the link again.";
+		case "unreachable": return send ? "Could not reach wasmdroidx's share service. Check your connection, then make a new link." : "Could not reach wasmdroidx's share service. Check your connection, then open the link again.";
 		case "used": return send ? `The share stopped: the link no longer works. ${NEW_LINK}` : "This link was used already. Ask for a new one.";
 	}
 }
@@ -408,27 +408,27 @@ export function circleWords(c: Circle, now: Date, tz?: string, kept?: Kept, cont
 	switch (c.kind) {
 		case "phone": return { title: PHONES_TEXT, sub: "" };
 		case "inapp": return { title: INAPP_TEXT, sub: "" };
-		case "unsupported": return { title: `This browser cannot run wasmdroid: ${c.why}. Use a current Chrome or Edge on a computer, or Chrome on an Android phone.`, sub: "" };
+		case "unsupported": return { title: `当前浏览器无法运行 wasmdroidx（${c.why}）。请在电脑上使用新版 Chrome 或 Edge，或在安卓手机上使用 Chrome。`, sub: "" };
 		case "checking": return { title: checkingText(LOCAL_RUN), sub: "" };
-		case "downloading": return { title: `${pct(c.got, c.total)}%`, sub: `Getting your phone · ${MB(c.got)} of ${MB(c.total)} MB` };
+		case "downloading": return { title: `${pct(c.got, c.total)}%`, sub: `正在下载 · ${MB(c.got)} / ${MB(c.total)} MB` };
 		case "ready":
-			return { title: continues ? CONTINUE_RING : "Start", sub: kept?.memory ? "Downloads again on your next visit" : `Kept in your browser for your next visit${kept ? ` (${MB(kept.bytes)} MB)` : ""}` };
-		case "starting": return { title: "Starting…", sub: "" };
+			return { title: continues ? CONTINUE_RING : "启动", sub: kept?.memory ? "下次访问时需重新下载" : `已缓存在本机，下次可直接使用${kept ? ` (${MB(kept.bytes)} MB)` : ""}` };
+		case "starting": return { title: "正在启动…", sub: "" };
 		case "running": return { title: "", sub: "" };
 		case "resting": {
 			const until = c.until.getTime() > now.getTime() ? clock(c.until, tz) : clock(now, tz);
-			return { title: `wasmdroid is resting until ${until} (its free daily limit). Try again then.`, sub: "" };
+			return { title: `今日免费额度已用完，请在 ${until} 后重试。`, sub: "" };
 		}
 		case "gpu": return { title: c.brave ? BRAVE_TEXT : GPU_TEXT, sub: "" };
-		case "captcha-failed": return { title: "The human check could not run. An ad blocker or VPN may block it.", sub: "" };
+		case "captcha-failed": return { title: "无法完成人机验证，请检查广告拦截器或 VPN 设置。", sub: "" };
 		case "failed": return { title: c.text, sub: "" };
 		case "deleted": return { title: c.saved ? DELETED_SAVE_KEPT : c.download ? deletedDownload(c.download) : deletedText(c.others), sub: "" };
 	}
 }
 
 /** The root terminal (android-term.ts): a panel beside the phone on wide pages, a line console in a sheet on stacked ones. */
-export const TERM_LABEL = "Terminal";
-export const TERM_TIP = "A root shell in your phone: look around inside Android and run commands.";
+export const TERM_LABEL = "终端";
+export const TERM_TIP = "打开 Android 的 root 终端并执行命令。";
 /** The note at the top of the panel and the sheet. */
 export const TERM_NOTE = "Root shell in your phone. Commands can break it; Restart Android brings back your last save, or a fresh phone.";
 /** The panel shell's PS1, which the guest's sh expands (its folder, or ? when PWD is unset); the console's own prompt at `cwd`. */
@@ -528,22 +528,22 @@ export const WHATS_NEW: readonly NewsEntry[] = [
 		"New buttons: Report a problem, Delete download and Restart Android.",
 	] },
 ];
-export const NEWS_LABEL = "What's new";
+export const NEWS_LABEL = "更新日志";
 /** The button's name while the dot shows, so a screen reader hears the news too. */
-export const NEWS_NEW_LABEL = "What's new, with news you have not read";
-export const NEWS_TITLE = "What's new";
-export const NEWS_LEAD = "What changed on wasmdroid.dev, newest first.";
+export const NEWS_NEW_LABEL = "更新日志，有未读内容";
+export const NEWS_TITLE = "更新日志";
+export const NEWS_LEAD = "最近的更新排在最前。";
 
 /** The status line `apk room`: a change leaves the data disk's save image (`bytes`) over what a save holds (`most`); `removable` false: it was over already, so removing the app would not help. `after` names the change ("this install", "these files"). */
 export const saveRoomLost = (bytes: number, most: number, removable = true, after = "this install") =>
 	`After ${after}, this phone can no longer be saved: its new data would be about ${sizeText(bytes)}, and a save holds at most ${sizeText(most)}.${removable ? " Remove the app to save again." : ""}`;
 
 // The files portal: files in and out of the phone (Download, Camera, Pictures, Documents, Music, Movies).
-export const ADD_FILES_LABEL = "Add files";
-export const GET_FILES_LABEL = "Get files";
-export const FILES_LABEL = "Files";
-export const ADD_FILES_TIP = "Puts files from your computer in the phone's Download folder, where its apps find them. Drop them on the portal, or click it to choose.";
-export const GET_FILES_TIP = "Lists the files in the phone's shared folders, and saves one, or a folder's files as one .zip, to your computer.";
+export const ADD_FILES_LABEL = "导入文件";
+export const GET_FILES_LABEL = "导出文件";
+export const FILES_LABEL = "文件";
+export const ADD_FILES_TIP = "选择或拖入电脑上的文件，将其放入手机的 Download 文件夹。";
+export const GET_FILES_TIP = "将手机里的单个文件或整个文件夹下载到电脑，文件夹会打包为 ZIP。";
 export const FILES_TABS = ["Download", "Camera", "Pictures", "Documents", "Music", "Movies"] as const;
 export type FilesTab = (typeof FILES_TABS)[number];
 export const PORTAL_IDLE = "DROP FILES HERE";
@@ -586,7 +586,7 @@ export const FILES_READING = "Reading the phone's files…";
 export const FILES_EMPTY = "No files here yet.";
 export const filesListFailed = (why: string) => `Could not read the phone's files: ${why}`;
 export const SAVE_LABEL = "Save";
-export const SAVING_LABEL = "Saving…";
+export const SAVING_LABEL = "正在保存…";
 export const SAVE_ALL_LABEL = "Save all (.zip)";
 export const ADD_BOX_NOTE = "Choose files to send into the phone";
 export const GET_FILES_HEAD = "GET FILES";
@@ -666,15 +666,15 @@ export const RELAY_NEEDS_WSS = "An address that is not on this computer must sta
 export const RELAY_NOT_KEPT = "This browser refused to keep the address, so the page cannot use it.";
 
 /** The Internet group (RelayRow.tsx: its two choices, the pending banner), its how-to sheet and the notice for a relay that does not answer. */
-export const RELAY_LABEL = "Internet";
-export const RELAY_OURS = "wasmdroid's relay";
-export const RELAY_OURS_TAG = "Finland";
-export const RELAY_OURS_LINE = "Encrypted, keeps no record. Up to 3 MB/s.";
-export const RELAY_OWN = "Private relay";
-export const RELAY_OWN_TAG = "no speed cap";
-export const RELAY_OWN_LINE = "Runs on your computer.";
+export const RELAY_LABEL = "网络连接";
+export const RELAY_OURS = "默认中继";
+export const RELAY_OURS_TAG = "芬兰";
+export const RELAY_OURS_LINE = "加密转发，不保留记录。最高 3 MB/s。";
+export const RELAY_OWN = "私有中继";
+export const RELAY_OWN_TAG = "不限速";
+export const RELAY_OWN_LINE = "在你的电脑上运行。";
 /** The Private relay choice's button (#relay-cautious), which opens the relay guide. */
-export const RELAY_SET_UP = "Set up";
+export const RELAY_SET_UP = "配置";
 export const RELAY_URL_LABEL = "Your relay's address";
 /** The local relay's address (the wasmdroid repo's relay/: 127.0.0.1, its port and path). */
 export const RELAY_LOCAL = "ws://127.0.0.1:6001/";
@@ -740,7 +740,7 @@ export const RELAY_SEES: readonly string[] = [
 	"Which sites the phone connects to, not what it sends: your sign-ins stay encrypted, as with ours.",
 	"If it allows UDP, the phone's DNS and QUIC traffic go through it too.",
 	"The script's relay listens on this computer only. It refuses connections to this computer and to the private addresses of your network.",
-	"It answers wasmdroid's page only: other sites in your browser cannot use it.",
+	"It answers wasmdroidx's page only: other sites in your browser cannot use it.",
 ];
 /** What the local relay prints once it listens (main.go in the wasmdroid repo's relay/). */
 export const RELAY_SCRIPT_SAYS: readonly string[] = [

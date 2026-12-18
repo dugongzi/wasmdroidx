@@ -291,8 +291,7 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 .android-col-landing { display: flex; flex-direction: column; gap: 16px; }
 .android-landing-nav { display: flex; flex-wrap: wrap; row-gap: 6px; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; color: var(--color-muted); }
 .android-brand-row { display: inline-flex; align-items: center; gap: 8px; }
-/* 1.5x the 37-px art: whole device pixels at DPR 2. */
-.android-brand-row img { width: 55.5px; height: 55.5px; display: block; image-rendering: pixelated; }
+.android-brand-row img { width: 56px; height: 56px; display: block; }
 @font-face { font-family: "kw-wordmark"; src: url("./assets/fonts/jersey10-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: block; }
 .android-brand { font-family: "kw-wordmark", ui-monospace, monospace; font-size: 32px; font-weight: 400; letter-spacing: 0; line-height: 1; color: var(--color-fg); }
 .android-brand span { color: var(--color-ok); }
@@ -447,15 +446,15 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 .android-cc { position: relative; touch-action: manipulation; }
 #android[data-layout="wide"] .android-cc {
 	--off-w: 76px;
-	display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px;
+	display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 8px;
 	grid-template-areas:
-		"brand brand" "state state" "savecard savecard" "save save" "apk addfiles" "getfiles full" "look restart" "term term" "nostore nostore" "apkinfo apkinfo" "rule1 rule1"
-		"back back" "home home" "apps apps" "rule2 rule2" "settings settings" "rule3 rule3"
-		"links links" "report report" "adv adv";
+		"brand brand brand brand brand brand" "state state state state state state" "savecard savecard savecard savecard savecard savecard" "save save save save save save" "apk apk apk addfiles addfiles addfiles" "getfiles getfiles getfiles full full full" "look look look restart restart restart" "term term term term term term" "nostore nostore nostore nostore nostore nostore" "apkinfo apkinfo apkinfo apkinfo apkinfo apkinfo" "rule1 rule1 rule1 rule1 rule1 rule1"
+		"back back home home apps apps" "rule2 rule2 rule2 rule2 rule2 rule2" "settings settings settings settings settings settings" "rule3 rule3 rule3 rule3 rule3 rule3"
+		"links links links links links links" "report report report report report report" "adv adv adv adv adv adv";
 }
 #android[data-layout="wide"] :is(#android-settings, #android-row) { display: contents; }
 #android[data-layout="wide"] :is(#settings, #row-files, .cc-apk-q, .android-pop-close, .cc-restart > .android-pop-note) { display: none; }
-#android[data-layout="wide"] .cc-brand { grid-area: brand; margin-bottom: 18px; }
+#android[data-layout="wide"] .cc-brand { grid-area: brand; margin-bottom: 10px; }
 #android[data-layout="wide"] .cc-state { grid-area: state; margin-bottom: 12px; }
 #android[data-layout="wide"] .cc-savecard { grid-area: savecard; margin-bottom: 12px; }
 #android[data-layout="wide"] .cc-save { grid-area: save; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; margin-bottom: 8px; }
@@ -481,28 +480,28 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 #android[data-layout="wide"] #android-report { grid-area: report; }
 #android[data-layout="wide"] #android-advanced { grid-area: adv; }
 #android[data-layout="wide"] .cc-rule { margin-block: 12px; }
-/* Tiles: icon over label, in unkernel's .btn tint and edge. */
+/* Tiles: icon beside label, in unkernel's .btn tint and edge. */
 #android[data-layout="wide"] .cc-tile {
-	flex-direction: column; gap: 6px; height: 64px; padding: 0 8px; border-radius: 10px;
+	flex-direction: row; gap: 8px; height: 46px; padding: 0 6px; border-radius: 10px;
 	font-size: 12px; line-height: 1.25; white-space: normal; text-align: center;
 }
 #android[data-layout="wide"] .cc-tile svg { flex: none; width: 20px; height: 20px; }
 /* Rows: as the menus' items, an icon and a label, the quiet tint on hover. */
 #android[data-layout="wide"] .cc-item {
-	justify-content: flex-start; gap: 10px; height: 32px; padding: 0 8px; border-color: transparent; background: transparent;
+	justify-content: center; gap: 6px; height: 36px; padding: 0 4px; border-color: transparent; background: transparent;
 	font-weight: 400; color: var(--color-muted);
 }
 #android[data-layout="wide"] .cc-item:not(:disabled):hover { background: color-mix(in srgb, var(--color-ink) 8%, transparent); color: var(--color-fg); }
 /* Back's key: Android takes Esc on the focused screen as Back. Wide only: the slim row has no hints. */
 .cc-kbd { display: none; }
-#android[data-layout="wide"] .cc-kbd { display: inline; margin-left: auto; font: 500 10.5px/1 var(--font-mono); color: var(--color-faint); }
+#android[data-layout="wide"] .cc-kbd { display: inline; margin-left: 0; font: 500 10.5px/1 var(--font-mono); color: var(--color-faint); }
 
 /* The state line: the facts in mono. The state's dot in its colour (.cc-dot) is the stage's corner dot's. */
 .cc-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; font-size: 12.5px; }
 .cc-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-off); }
 .cc-dot[data-tone="ok"] { background: var(--color-ok); }
 .cc-dot[data-tone="warn"] { background: var(--color-warn); }
-.cc-facts { font: 11.5px/1.4 var(--font-mono); color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.cc-facts { font: 12px/1.6 var(--font-sans); color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .cc-rule { margin: 0; border: 0; border-top: 1px solid var(--color-line); }
 /* The landing's rows (Landing.tsx): an uppercase mono label, the control at the end, its note under both. */
 .cc-set { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 12px; }
@@ -969,3 +968,55 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 :hover::-webkit-scrollbar-thumb { background-color: var(--sb-thumb-over); }
 ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--sb-thumb-held); }
 @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb-over) transparent; } }
+
+/* Chinese landing page. Leave the measured phone and stage dimensions alone. */
+.android-col-landing { container-type: inline-size; gap: 18px; }
+.android-col-landing .android-landing-nav { gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--color-line); }
+.android-col-landing .android-brand-row { gap: 6px; }
+.android-col-landing .android-brand-row img { width: 40px; height: 40px; }
+.android-col-landing .android-brand { font-size: 28px; }
+.android-col-landing .android-landing-links { align-items: center; gap: 12px; flex-wrap: wrap; }
+.android-col-landing .android-landing-links :is(a,button) { display: inline-flex; align-items: center; min-height: 34px; white-space: nowrap; }
+.android-headline { margin-top: 22px; font-size: clamp(22px, 7.2cqi, 30px); letter-spacing: -.02em; line-height: 1.35; }
+.android-lead { font-size: 14px; line-height: 1.8; text-wrap: pretty; }
+.android-save-slot { margin-top: 16px; }
+.android-load-row { gap: 8px 14px; }
+.android-load-row .btn { min-height: 38px; white-space: nowrap; }
+.android-load-hint { line-height: 1.6; text-wrap: pretty; overflow-wrap: anywhere; }
+.android-col-rows {
+  border: 1px solid var(--color-line); border-radius: 14px; padding-inline: 16px; gap: 0;
+  background: color-mix(in srgb, var(--color-ink) 2.5%, transparent);
+}
+.android-col-rows .cc-set { padding-block: 13px; row-gap: 7px; }
+.android-col-rows .cc-set + .cc-set { border-top: 1px solid var(--color-line); }
+.android-col-rows .cc-label { font: 500 13px/1.5 var(--font-sans); letter-spacing: 0; color: var(--color-muted); }
+.android-col-rows .android-row-value { font: 500 13px/1.5 var(--font-sans); text-align: right; overflow-wrap: anywhere; }
+.android-col-rows .android-seg-item { min-height: 32px; min-width: 40px; }
+.android-col-rows .android-res-note { font-size: 12px; line-height: 1.6; }
+.android-how { align-items: center; gap: 5px 8px; font-size: 12px; line-height: 1.6; }
+.android-how span { border: 0; padding: 0; }
+.android-how i { color: var(--color-ok); margin-right: 4px; }
+.android-how:target { color: var(--color-fg); outline: 1px solid var(--color-ok); outline-offset: 5px; border-radius: 4px; }
+.android-foot { font-size: 12px; line-height: 1.7; color: var(--color-muted); }
+#android[data-phase="landing"] .android-legal { line-height: 1.75; padding-top: 14px; border-top: 1px solid var(--color-line); }
+@container (max-width: 355px) {
+  .android-landing-head .android-landing-links { width: 100%; justify-content: space-between; }
+  .android-landing-head .android-headline { margin-top: 14px; }
+  .android-col-rows { padding-inline: 12px; }
+  .android-load-row .android-load-hint { flex-basis: 100%; }
+}
+@media (pointer: coarse) {
+  .android-col-landing .android-landing-links :is(a,button), .android-col-rows .android-seg-item { min-height: 44px; }
+}
+
+#android[data-layout="wide"] .cc-brand img { width: 40px; height: 40px; }
+#android[data-layout="wide"] .cc-brand .android-brand { font-size: 28px; }
+#android[data-layout="wide"] .cc-save:has(#row-share) .cc-tile { flex-direction: column; gap: 4px; height: 62px; }
+#android[data-layout="wide"] .cc-group { font: 500 13px/1.5 var(--font-sans); color: var(--color-muted); letter-spacing: 0; }
+#android[data-layout="wide"] .cc-card-row .android-seg { font-family: var(--font-sans); }
+
+.android-dev-badge { font: 500 11px/1.6 var(--font-sans); white-space: nowrap; color: var(--color-ok); border: 1px solid currentColor; padding: 1px 6px; border-radius: 6px; }
+.android-dev-panel { margin-top: 12px; }
+.android-dev-panel .cc-group { margin: 0; }
+.android-dev-panel .cc-card-row > span:last-child { color: var(--color-muted); font-size: 12px; }
+.android-dev-panel .android-pop-note { margin-top: 6px; }

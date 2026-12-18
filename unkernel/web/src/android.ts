@@ -155,7 +155,8 @@ import { SetRestorer, spawnSetWorker } from "./android-set-restore.ts";
 import { parseSets, plainPlan, planSet, setIdOf, setKeep, storageRoom, type SetId, type SetPlan, type SetsIndex } from "./android-sets.ts";
 import { SetDecodeError } from "./set-decode.ts";
 import { WakeWait, setScales, wakeTweaks } from "./android-idle.ts";
-import { termSession } from "./android-term.ts";
+import { developerRuntime } from "./developer-runtime.ts";
+import { ENV_SH, parseEnviron, shellEnv, termSession } from "./android-term.ts";
 import {
 	androidUi, answerReceiveRunning, answerReplace, askCpus, askDeleteSave, askReceiveRunning, askReplace, askShare, onTheme, openMore, pageTheme, setCircle, setDownloadTotal, setHas1440, setKept, setNet, setPhase,
 	setRan, setRes, setRunningSince, setTermApi, shareRuns, switchAndroid, switchFlow, uiAndroid, uiOtherSaves, uiApkBusy, uiApkPanel, uiCanSave, uiCpus, uiEnded, uiError, uiFresh, uiLastStopped, uiLastStoppedPending, uiLoad, uiMachineRan, uiOldSave, uiPieces, uiReceive, uiRelay,
@@ -247,6 +248,7 @@ const served: Served | null = android && glUrl ? servedFor(android, version) : n
 const builds: PageBuilds = android ? pageBuilds(android) : {};
 /** The version's data disk, saved phone (its folder and lock) and name. */
 const disk = VERSIONS[version].disk;
+const developer = LOCAL_RUN && version === "17";
 const phone = savedPhone(version);
 const LINEAGE = `LineageOS ${VERSIONS[version].lineage} (Android ${version})`;
 const unserved = android ? "this page has no GL renderer (virgl.mjs and virgl.wasm: gl/wasm/build.sh, or KW_GL=<dir>)" : androidWhy;
@@ -1085,7 +1087,7 @@ async function boot(s: Served, instead = ""): Promise<WorkerKernel> {
 	const length = head?.ok ? head.headers.get("content-length") : null;
 	const cut = sizeMismatch("image", distroUrl, length === null ? null : Number(length), s.distro.size);
 	if (cut) throw cut;
-	await resetDataDisk(disk);
+	if (!developer) await resetDataDisk(disk);
 	status("stage", `booting: ${bootCpus.cpus} CPUs, ${MEMORY_MIB} MiB, a fresh data disk (kwdisk:${disk.name}-${disk.version})`);
 	return create(s);
 }
@@ -1367,7 +1369,7 @@ async function visitFor(s: Served, res: Res, signal: AbortSignal): Promise<Visit
 	await tempDrop;
 	await holdPrune;
 	const site = siteStart(q, res, version, visitCounts.cpus);
-	const start = startOf(site.restore, "", s, "", PAGE);
+	const start = startOf(developer ? null : site.restore, "", s, "", PAGE);
 	let items: StoreItem[] = [kernelItem(s, PAGE)];
 	let plan: Plan | undefined, set: SetVisit | undefined, plain: SetPlan | undefined, saved: Restore["night"] = null, fallback: NotRestored | undefined;
 	if (start.kind === "boot") fallback = start.instead;
@@ -1665,7 +1667,7 @@ async function main() {
 			// Delete download touches this version only: on a page of more than one, it says so when another version keeps
 			// something (othersKeep); else, and on 17's page alone, nothing is kept, as before.
 			const onlyThis = !all && !stays && pageVersions.length > 1 && (await othersKeep(version).catch(() => false));
-			status("stage", all ? ["deleted what wasmdroid kept in this browser", ...leftWords].join("; ") : `deleted the download${stays ? "; the saved phone stays" : ""}${onlyThis ? "; other versions' files stay" : ""}`);
+			status("stage", all ? ["deleted what wasmdroidx kept in this browser", ...leftWords].join("; ") : `deleted the download${stays ? "; the saved phone stays" : ""}${onlyThis ? "; other versions' files stay" : ""}`);
 			return setCircle({ kind: "deleted", ...(stays ? { saved: true } : {}), ...(leftWords.length ? { others: left } : {}), ...(onlyThis ? { download: version } : {}) });
 		}
 		again();
@@ -2026,6 +2028,47 @@ function phoneRuns(vm: WorkerKernel, s: Served, from: Restored | undefined, id: 
 	});
 	phoneId = id;
 	running(vm, s, from);
+	const readDeveloperStatus = async () => {
+		const result = await vm.exec("sh", ["-c", [
+			"id -u",
+			"pidof magiskd || echo -",
+			"getprop ro.dalvik.vm.native.bridge",
+			"pidof lspd || echo -",
+		].join("\n")], { user: "root", timeout: 10000 });
+		const [uid, magisk, bridge, lspd] = result.stdout.trim().split(/\r?\n/);
+		if (result.exitCode !== 0 || !uid || !magisk || bridge === undefined || !lspd) throw new Error("Incomplete guest status");
+		return [
+			uid === "0" ? "Root" : "普通用户",
+			magisk === "-" ? "未检测到进程" : "进程运行中",
+			bridge.startsWith("libzygisk.so") ? "已配置" : "未检测到配置",
+			lspd === "-" ? "未检测到进程" : "进程运行中",
+		];
+	};
+	const stop = new AbortController();
+	if (developer) androidUi.set({ developerBusy: true, developerProgress: "等待 Android 启动" });
+	const ready = async () => {
+		if (!developer) return androidUi.set({ readDeveloperStatus });
+		const progress = (developerProgress: string) => {
+			if (!stop.signal.aborted) androidUi.set({ developerProgress });
+		};
+		try {
+			const raw = await vm.exec("sh", ["-c", ENV_SH], { user: "root", signal: AbortSignal.any([stop.signal, AbortSignal.timeout(30000)]) });
+			const vars = shellEnv(parseEnviron(raw.stdout), "line");
+			if (!vars.env.BOOTCLASSPATH) throw new Error("Android 运行环境尚未就绪");
+			const runtime = developerRuntime(vm, vars.env, stop.signal);
+			if (!from) await runtime.start(progress);
+			if (!stop.signal.aborted) androidUi.set({ readDeveloperStatus: async () => (await runtime.status()).values });
+			progress(from ? "已恢复开发者存档，请核对下方状态" : "系统桥接已验证");
+		} catch (e) {
+			progress("初始化失败 · " + String(e));
+			if (!stop.signal.aborted) androidUi.set({ readDeveloperStatus });
+		} finally {
+			if (!stop.signal.aborted) androidUi.set({ developerBusy: false });
+		}
+	};
+	if (from) ready();
+	else onBoot.push(ready);
+	void vm.exited.then(() => { stop.abort(); androidUi.set({ readDeveloperStatus: undefined, developerBusy: false, developerProgress: undefined }); });
 }
 
 /**
@@ -2415,7 +2458,7 @@ function phoneSaves(vm: WorkerKernel, s: Served, gpu: AndroidGpuFacts, home: Pro
 		const progress = onProgress ? (x: number | null) => { uiSaveProgress(x); onProgress(x); } : uiSaveProgress;
 		// A wheel step's swipe ends here; a finger still down refuses the save.
 		touch.end();
-		const blocked = saveBlocker({ home: atHome, installing: apk.installing(), fingerDown: touch.fingerDown, saving: phoneSaving || touch.saving, sharing: shareRuns(), lookWaits: night.saveWaits(), transfer: files.transferring() ?? files.indexing() });
+		const blocked = androidUi.get().developerBusy ? "开发组件初始化中" : saveBlocker({ home: atHome, installing: apk.installing(), fingerDown: touch.fingerDown, saving: phoneSaving || touch.saving, sharing: shareRuns(), lookWaits: night.saveWaits(), transfer: files.transferring() ?? files.indexing() });
 		if (blocked) {
 			record("phoneSaves", { kind, outcome: "refused", error: blocked });
 			status("save", `refused: ${blocked} (${secs()} s)`);

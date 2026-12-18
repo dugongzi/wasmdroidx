@@ -50,7 +50,7 @@ import { SaveCard } from "./SaveCards.tsx";
 import { ShareCard } from "./ShareCards.tsx";
 import { StarLabel, Starfield } from "./Starfield.tsx";
 
-const LOOKS: Array<[ThemePref, string]> = [["auto", "Auto"], ["dark", "Dark"], ["light", "Light"]];
+const LOOKS: Array<[ThemePref, string]> = [["auto", "自动"], ["dark", "深色"], ["light", "浅色"]];
 /** What a Save waits for (the status line save's "waits: <what> (...)"), else null. */
 const saveWaits = (line: string | undefined) => /^waits: (.*?) \(the status line /.exec(line ?? "")?.[1] ?? null;
 
@@ -114,7 +114,7 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 	const ended = useAndroidUi((s) => s.ended);
 	const note = useAndroidUi((s) => restartNote(!!s.savedPhone || !!s.unreadableSave));
 	return (
-		<div ref={box} id="android-settings" role={stack ? "dialog" : undefined} aria-label={stack ? "Settings" : undefined} hidden={stack && !open} tabIndex={stack ? -1 : undefined}
+		<div ref={box} id="android-settings" role={stack ? "dialog" : undefined} aria-label={stack ? "设置" : undefined} hidden={stack && !open} tabIndex={stack ? -1 : undefined}
 			className="popover">
 			{children}
 			<ShareCard />
@@ -140,11 +140,11 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 				<div className="cc-card">
 					{versionRow && <div className="cc-card-row"><span>Android</span><AndroidSwitch running /></div>}
 					<div className="cc-card-row">
-						<label htmlFor="cpus">CPUs</label>
+						<label htmlFor="cpus">CPU 核心数</label>
 						<select id="cpus" className="field h-7 px-2" disabled />
 					</div>
 					{/* The landing has its own switch: one mounted at a time, so its ids stay unique. */}
-					{screen && <div className="cc-card-row"><span>Screen</span><ResSwitch running /></div>}
+					{screen && <div className="cc-card-row"><span>分辨率</span><ResSwitch running /></div>}
 					<div role="radiogroup" aria-labelledby="look-label" className="cc-card-row">
 						<span id="look-label">{THEME_LABEL}</span>
 						<span className="android-seg">
@@ -158,34 +158,35 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 					</div>
 				</div>
 				<p className="android-pop-note cc-card-note">{phoneRestartNote(screen)}</p>
+				<DeveloperPanel />
 				<RelayRow />
 			</div>
 			<hr className="cc-rule cc-rule-3" />
-			<nav className="cc-links" aria-label="Details and options">
+			<nav className="cc-links" aria-label="详情与选项">
 				<button type="button" className="cc-link" aria-expanded={apkPanel} aria-controls="apk-panel"
-					onClick={() => androidUi.set((s) => ({ popover: false, apkPanel: !s.apkPanel }))}>Will my app work?</button>
-				<button id="android-details" type="button" className="cc-link" onClick={() => sheet("details")}>Details</button>
+					onClick={() => androidUi.set((s) => ({ popover: false, apkPanel: !s.apkPanel }))}>应用兼容性</button>
+				<button id="android-details" type="button" className="cc-link" onClick={() => sheet("details")}>运行详情</button>
 				<button id="android-report-open" type="button" className="cc-link" aria-expanded={reporting} aria-controls="android-report" onClick={() => setReporting(!reporting)}>{REPORT_PROBLEM_LABEL}</button>
 				<button id="advanced" type="button" className="cc-link" aria-expanded={advanced} aria-controls="android-advanced"
 					onClick={() => androidUi.set((s) => ({ advanced: !s.advanced }))}>
-					Advanced
+					高级设置
 					<ChevronIcon size={12} className={`flex-none transition-transform ${advanced ? "rotate-90" : ""}`} />
 				</button>
-				<button id="android-settings-close" type="button" className="cc-link android-pop-close" onClick={() => close(true)}>Close</button>
+				<button id="android-settings-close" type="button" className="cc-link android-pop-close" onClick={() => close(true)}>关闭</button>
 			</nav>
 			<div id="android-report" className="cc-report" hidden={!reporting}>{report && <ReportLinks links={report} />}</div>
 			<div id="android-advanced" hidden={!advanced} className="cc-advanced">
 				<div className="android-pop-item">
-					<button id="save" type="button" className="btn btn-sm" hidden>Save snapshot</button>
+					<button id="save" type="button" className="btn btn-sm" hidden>保存快照</button>
 					<p className="android-pop-note">{waits ? `Waits until Android's look is in place: ${waits}` : "Downloads the machine as three files (about 300 MB) and ends this session"}</p>
 				</div>
 				<div className="android-pop-item">
-					<button id="sync" type="button" className="btn btn-sm">Sync disk</button>
-					<p className="android-pop-note">Writes what Android changed to its disk in this browser now</p>
+					<button id="sync" type="button" className="btn btn-sm">同步磁盘</button>
+					<p className="android-pop-note">立即将 Android 的更改写入浏览器中的虚拟磁盘。</p>
 				</div>
 				<div className="android-pop-item">
-					<button id="stop" type="button" className="btn btn-sm">Stop</button>
-					<p className="android-pop-note">Stops Android at once; reload the page to start it again</p>
+					<button id="stop" type="button" className="btn btn-sm">停止</button>
+					<p className="android-pop-note">立即停止 Android，刷新页面后可重新启动。</p>
 				</div>
 				{canDelete(kept) && (
 					<div className="android-pop-item">
@@ -207,5 +208,41 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 				)}
 			</div>
 		</div>
+	);
+}
+
+function DeveloperPanel() {
+	const read = useAndroidUi((s) => s.readDeveloperStatus);
+	const progress = useAndroidUi((s) => s.developerProgress);
+	const ended = useAndroidUi((s) => s.ended);
+	const saving = useAndroidUi((s) => s.saving);
+	const [attempt, retry] = useState(0);
+	const [values, setValues] = useState<string[] | null>(null);
+	useEffect(() => {
+		if (!read || ended || saving) return;
+		let active = true;
+		setValues(null);
+		void read().then(
+			(next) => { if (active) setValues(next); },
+			() => { if (active) setValues([]); },
+		);
+		return () => { active = false; };
+	}, [read, ended, saving, attempt]);
+	const pending = ended ? "已停止" : saving ? "正在保存" : !read ? "等待启动" : !values ? "检测中…" : "检测失败";
+	return (
+		<section className="android-dev-panel" aria-label="开发者工具">
+			<div className="cc-card-row">
+				<h3 className="cc-group">开发者工具</h3>
+				<button type="button" className="cc-link" disabled={!read || ended || saving || !values} onClick={() => retry(attempt + 1)}>重新检测</button>
+			</div>
+			<div className="cc-card" aria-live="polite">
+				{["终端权限", "Magisk", "Zygisk 原生桥", "LSPosed"].map((label, i) => (
+					<div key={label} className="cc-card-row"><span>{label}</span>
+						<span>{(!ended && !saving && read && values?.[i]) || pending}</span>
+					</div>
+				))}
+			</div>
+			<p className="android-pop-note">{progress ?? "显示当前手机的状态"}</p>
+		</section>
 	);
 }

@@ -20,7 +20,7 @@ export const PAGE_BASE: string = typeof __KW_BASE__ === "string" ? __KW_BASE__ :
  * the build the image starts from are (guest/distro/android/versions/17/version.sh).
  */
 export const SITE = {
-	name: "wasmdroid",
+	name: "wasmdroidx",
 	contact: "contact@wasmdroid.dev",
 	unkernel: "https://unkernel.dev",
 	/** The Turnstile site key of the build (KW_TURNSTILE_SITE_KEY, web/scripts/turnstile.ts); Cloudflare's test key where nothing defines it (the unit tests). */

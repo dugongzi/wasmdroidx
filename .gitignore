@@ -9,6 +9,7 @@ image/
 set/
 # local/run.mjs's downloads
 local-data/
+/release/
 
 # JetBrains IDE files
 .idea/

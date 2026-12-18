@@ -44,7 +44,7 @@ export function AboutSheet() {
 	}, [open, at]);
 	return (
 		<Dialog id="about" open={open} onCancel={close} size="sheet" labelledBy="about-title" className="android-sheet">
-			<AlertContent id="about" icon="mark" title="About wasmdroid"
+			<AlertContent id="about" icon="mark" title="关于 wasmdroidx"
 				msg={aboutText(android)}
 				actions={<AlertButton kind="primary" onClick={close}>Close</AlertButton>}>
 				<div className="android-sheet-body">
@@ -90,7 +90,7 @@ export function AboutSheet() {
 					</ul>
 					<h3>Credits, source and licences</h3>
 					<ul>
-						<li>wasmdroid is built on <a href={SITE.unkernel} target="_blank" rel="noopener">unkernel</a> (<a href={SITE.repo} target="_blank" rel="noopener">github.com/pithings/unkernel</a>), which compiles the Linux kernel to WebAssembly.</li>
+						<li>wasmdroidx is built on <a href={SITE.unkernel} target="_blank" rel="noopener">unkernel</a> (<a href={SITE.repo} target="_blank" rel="noopener">github.com/pithings/unkernel</a>), which compiles the Linux kernel to WebAssembly.</li>
 						{SITE.source.map((l) => (
 							<li key={l.href}>Source: <a href={l.href} target="_blank" rel="noopener">{l.label}</a>.</li>
 						))}
