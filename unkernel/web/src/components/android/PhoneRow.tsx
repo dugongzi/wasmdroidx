@@ -19,8 +19,8 @@ import {
 	uiFiles, useAndroidUi,
 } from "../../android-ui.ts";
 import { ADD_FILES_LABEL, ADD_FILES_TIP, FILES_LABEL, GET_FILES_LABEL, GET_FILES_TIP, INSTALL_APK_TIP, TERM_LABEL, TERM_TIP, THEME_LABEL } from "../../wasmdroid-text.ts";
-import { BackIcon, FullscreenIcon, GridIcon, HomeIcon, PlusIcon, MoonIcon, PortalIcon, PowerIcon, PromptIcon, SettingsIcon, SunIcon, UploadIcon } from "../icons.tsx";
-import { StageDot } from "./StageDot.tsx";
+import { BackIcon, FullscreenIcon, GridIcon, HomeIcon, LogIcon, PlusIcon, MoonIcon, PortalIcon, PowerIcon, PromptIcon, SunIcon, UploadIcon } from "../icons.tsx";
+import { DeveloperShortcuts } from "./DeveloperShortcuts.tsx";
 import { StarLabel, Starfield } from "./Starfield.tsx";
 
 /** Theme: the other of dark and light (the panel's Theme row has Auto too). */
@@ -71,9 +71,36 @@ const picked = (e: ChangeEvent<HTMLInputElement>) => {
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 export function PhoneRow() {
+	const termShown = useAndroidUi((s) => s.term.shown);
+	const termIsOff = useAndroidUi(termOff);
+	const open = useAndroidUi((s) => s.popover && s.layout === "stack");
+	return (
+		<nav id="android-row" aria-label="手机操作" className="android-cc-keys">
+			<button id="settings" type="button" className={B} aria-label="更多" title="更多操作与手机设置" aria-haspopup="dialog"
+				aria-expanded={open} aria-controls="android-settings" onClick={more}>
+				<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+					<circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+				</svg>
+			</button>
+			<DeveloperShortcuts />
+			<span className="dock-divider" aria-hidden="true" />
+			<button id="row-back" aria-label="返回" type="button" className={`${B} cc-item`} title="返回（屏幕聚焦时按 Esc，或右键点击屏幕）" aria-keyshortcuts="Escape"
+				onMouseDown={keepFocus}><BackIcon size={16} /><kbd className="cc-kbd" aria-hidden="true">Esc</kbd></button>
+			<button id="row-home" aria-label="主页" title="主页" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><HomeIcon size={16} /></button>
+			<button id="row-apps" aria-label="应用" title="应用" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><GridIcon size={16} /></button>
+			<span className="dock-divider" aria-hidden="true" />
+			<button id="android-details" type="button" className={B} aria-label="运行日志" title="运行日志" aria-haspopup="dialog" aria-controls="details"
+				onClick={() => androidUi.set({ popover: false, sheet: "details" })}><LogIcon size={18} /></button>
+			<button id="row-term" type="button" className={B} title={TERM_LABEL} data-help={TERM_TIP} aria-label={TERM_LABEL} aria-expanded={termShown} disabled={termIsOff}
+				onClick={toggleTerm}><PromptIcon size={18} /></button>
+			<button id="row-off" type="button" className={`${B} cc-off`} aria-label="关机" title="关机"><PowerIcon size={18} /></button>
+		</nav>
+	);
+}
+
+export function PhoneActions() {
 	const apkBusy = useAndroidUi((s) => s.apkBusy);
 	const apk = apkLabel(apkBusy);
-	const open = useAndroidUi((s) => s.popover && s.layout === "stack");
 	const apkPanel = useAndroidUi((s) => s.apkPanel);
 	const theme = useAndroidUi((s) => s.theme);
 	const filesOpen = useAndroidUi((s) => s.filesOpen);
@@ -81,15 +108,8 @@ export function PhoneRow() {
 	const tile = useAndroidUi((s) => s.filesTile);
 	const off = useAndroidUi(filesOff);
 	const sending = portal === "in" || portal === "out";
-	const termShown = useAndroidUi((s) => s.term.shown);
-	const termIsOff = useAndroidUi(termOff);
 	return (
-		<nav id="android-row" aria-label="手机操作" className="android-cc-keys">
-			<StageDot where="row" />
-			<button id="row-back" type="button" className={`${B} cc-item`} title="返回（屏幕聚焦时按 Esc，或右键点击屏幕）" aria-keyshortcuts="Escape"
-				onMouseDown={keepFocus}><BackIcon size={16} />返回<kbd className="cc-kbd" aria-hidden="true">Esc</kbd></button>
-			<button id="row-home" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><HomeIcon size={16} />主页</button>
-			<button id="row-apps" type="button" className={`${B} cc-item`} onMouseDown={keepFocus}><GridIcon size={16} />应用</button>
+		<div className="dock-actions">
 			<button id="row-apk" type="button" className={`${B} cc-tile`} data-help={INSTALL_APK_TIP} aria-busy={apkBusy ? true : undefined}>
 				{apkBusy && <Starfield value={apkBusy.progress} />}<PlusIcon size={16} />{apk ? <StarLabel label={apk} /> : "安装 APK"}</button>
 			<button type="button" className={`${B} cc-apk-q`} aria-label="应用兼容性" title="应用兼容性" aria-expanded={apkPanel} aria-controls="apk-panel"
@@ -101,14 +121,9 @@ export function PhoneRow() {
 			<button id="row-files" type="button" className={`${B} cc-files`} aria-label={FILES_LABEL} disabled={off} aria-expanded={filesOpen} aria-controls="files-sheet"
 				onClick={toggleFiles}><PortalIcon size={16} /><span className="cc-files-name">{FILES_LABEL}</span></button>
 			<input id="filesinput" type="file" multiple hidden onChange={picked} />
-			<button id="row-term" type="button" className={`${B} cc-tile`} data-help={TERM_TIP} aria-label={TERM_LABEL} aria-expanded={termShown} disabled={termIsOff}
-				onClick={toggleTerm}><PromptIcon size={16} /><span className="cc-term-name">{TERM_LABEL}</span></button>
 			<input id="apkfile" type="file" accept=".apk,.apks,.xapk,.apkm,application/vnd.android.package-archive,application/zip,application/octet-stream" hidden />
 			<button id="row-look" type="button" className={`${B} cc-tile`} aria-label={THEME_LABEL} onClick={look}>{theme === "dark" ? <MoonIcon size={16} /> : <SunIcon size={16} />}<span className="cc-look-name">{THEME_LABEL}</span></button>
-			<button id="row-full" type="button" className={`${B} cc-tile`} onClick={full}><FullscreenIcon on={!!document.fullscreenElement} size={16} />全屏</button>
-			<button id="row-off" type="button" className={`${B} cc-off`}><PowerIcon size={16} />关机</button>
-			<button id="settings" type="button" className={B} aria-label="更多" title="更多操作与手机设置" aria-haspopup="dialog"
-				aria-expanded={open} aria-controls="android-settings" onClick={more}><SettingsIcon size={16} /></button>
-		</nav>
+			<button id="row-full" type="button" className={`${B} cc-tile`} onClick={() => { androidUi.set({ popover: false }); full(); }}><FullscreenIcon on={!!document.fullscreenElement} size={16} />全屏</button>
+		</div>
 	);
 }

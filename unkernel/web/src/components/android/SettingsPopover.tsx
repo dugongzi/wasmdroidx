@@ -21,8 +21,6 @@
 //   drawn as a segmented control (android.css .android-seg); under the card one note, that CPUs and Screen restart
 //   Android; then the group Internet (RelayRow.tsx): the Wisp relay the phone's internet goes through, wasmdroid's or
 //   a private one, as two choices;
-// - the links: Will my app work? (ApkPanel.tsx), Details (its sheet), Report a problem (#android-report-open: the
-//   report's two links, which android.ts makes at each click), Advanced, and Close below 640 px (the sheet covers the
 //   slim row there);
 // - Advanced, closed at first: Save snapshot (#save, which android.ts shows once a snapshot session can save), Sync disk
 //   (#sync), Stop (#stop) and Delete download (#delete-download; asks #delete-download-yes or -no first, only for a
@@ -31,6 +29,7 @@
 // On a stacked page it takes the focus when it opens (Tab goes on into it); Esc, or a press outside it (not on More, not
 // in one of the page's dialogs), closes it; a press on the phone that closes it goes no further (Android gets no tap
 // from it).
+import { PhoneActions } from "./PhoneRow.tsx";
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { THEME_KEY, type ThemePref } from "../../android-theme.ts";
 import { androidUi, pageTheme, reloadWith, saveLabel, useAndroidUi } from "../../android-ui.ts";
@@ -39,11 +38,10 @@ import { LOCAL_RUN } from "../../wasmdroid.ts";
 import { PHONE_LABEL, SHARE_BETA_HINT, SHARE_BETA_LABEL, SHARE_LABEL, SHARE_TIP, THEME_LABEL, phoneRestartNote } from "../../wasmdroid-text.ts";
 import { ChevronIcon, DiskIcon, DownloadIcon, RebootIcon, ShareIcon } from "../icons.tsx";
 import {
-	CANCEL_LABEL, DELETE_DOWNLOAD_LABEL, DELETE_LABEL, DOWNLOAD_LABEL, NO_STORAGE, REPORT_PROBLEM_LABEL, RESTART_LABEL, SAVE_PHONE_LABEL, canDelete, deleteAsk, deleteDownloadNote,
+	CANCEL_LABEL, DELETE_DOWNLOAD_LABEL, DELETE_LABEL, DOWNLOAD_LABEL, NO_STORAGE, RESTART_LABEL, SAVE_PHONE_LABEL, canDelete, deleteAsk, deleteDownloadNote,
 	DOWNLOAD_TIP, SAVE_PHONE_TIP, restartNote,
 } from "../../wasmdroid-text.ts";
 import { AndroidSwitch } from "./AndroidSwitch.tsx";
-import { ReportLinks } from "./ReportLinks.tsx";
 import { RelayRow } from "./RelayRow.tsx";
 import { ResSwitch } from "./ResSwitch.tsx";
 import { SaveCard } from "./SaveCards.tsx";
@@ -61,7 +59,6 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 	const advanced = useAndroidUi((s) => s.advanced);
 	const box = useRef<HTMLDivElement>(null);
 	const [look, setLook] = useState<ThemePref>(() => pageTheme.pref());
-	const [reporting, setReporting] = useState(false);
 	const close = (focus: boolean) => {
 		androidUi.set({ popover: false });
 		if (focus) document.getElementById("settings")?.focus();
@@ -96,7 +93,6 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 		pageTheme.set(e.currentTarget.value as ThemePref);
 		setLook(pageTheme.pref());
 	};
-	const sheet = (s: "about" | "details") => androidUi.set({ popover: false, sheet: s });
 	const phase = useAndroidUi((s) => s.phase);
 	const has1440 = useAndroidUi((s) => s.has1440);
 	const screen = phase === "phone" && has1440;
@@ -106,7 +102,6 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 	const noStorage = useAndroidUi((s) => s.noStorage);
 	const waits = useAndroidUi((s) => saveWaits(s.status.save));
 	const apkPanel = useAndroidUi((s) => s.apkPanel);
-	const report = useAndroidUi((s) => s.report);
 	const canSave = useAndroidUi((s) => s.canSave);
 	const saving = useAndroidUi((s) => s.saving);
 	const saveProgress = useAndroidUi((s) => s.saveProgress);
@@ -117,6 +112,8 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 		<div ref={box} id="android-settings" role={stack ? "dialog" : undefined} aria-label={stack ? "设置" : undefined} hidden={stack && !open} tabIndex={stack ? -1 : undefined}
 			className="popover">
 			{children}
+			<h3 className="cc-actions-heading">常用操作</h3>
+			<PhoneActions />
 			<ShareCard />
 			<SaveCard />
 			<div className="cc-save" hidden={!canSave}>
@@ -158,15 +155,12 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 					</div>
 				</div>
 				<p className="android-pop-note cc-card-note">{phoneRestartNote(screen)}</p>
-				<DeveloperPanel />
 				<RelayRow />
 			</div>
 			<hr className="cc-rule cc-rule-3" />
 			<nav className="cc-links" aria-label="详情与选项">
 				<button type="button" className="cc-link" aria-expanded={apkPanel} aria-controls="apk-panel"
 					onClick={() => androidUi.set((s) => ({ popover: false, apkPanel: !s.apkPanel }))}>应用兼容性</button>
-				<button id="android-details" type="button" className="cc-link" onClick={() => sheet("details")}>运行详情</button>
-				<button id="android-report-open" type="button" className="cc-link" aria-expanded={reporting} aria-controls="android-report" onClick={() => setReporting(!reporting)}>{REPORT_PROBLEM_LABEL}</button>
 				<button id="advanced" type="button" className="cc-link" aria-expanded={advanced} aria-controls="android-advanced"
 					onClick={() => androidUi.set((s) => ({ advanced: !s.advanced }))}>
 					高级设置
@@ -174,11 +168,10 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 				</button>
 				<button id="android-settings-close" type="button" className="cc-link android-pop-close" onClick={() => close(true)}>关闭</button>
 			</nav>
-			<div id="android-report" className="cc-report" hidden={!reporting}>{report && <ReportLinks links={report} />}</div>
 			<div id="android-advanced" hidden={!advanced} className="cc-advanced">
 				<div className="android-pop-item">
 					<button id="save" type="button" className="btn btn-sm" hidden>保存快照</button>
-					<p className="android-pop-note">{waits ? `Waits until Android's look is in place: ${waits}` : "Downloads the machine as three files (about 300 MB) and ends this session"}</p>
+					<p className="android-pop-note">{waits ? `等待 Android 主题生效 · ${waits}` : "下载快照后结束本次会话。"}</p>
 				</div>
 				<div className="android-pop-item">
 					<button id="sync" type="button" className="btn btn-sm">同步磁盘</button>
@@ -208,41 +201,5 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
 				)}
 			</div>
 		</div>
-	);
-}
-
-function DeveloperPanel() {
-	const read = useAndroidUi((s) => s.readDeveloperStatus);
-	const progress = useAndroidUi((s) => s.developerProgress);
-	const ended = useAndroidUi((s) => s.ended);
-	const saving = useAndroidUi((s) => s.saving);
-	const [attempt, retry] = useState(0);
-	const [values, setValues] = useState<string[] | null>(null);
-	useEffect(() => {
-		if (!read || ended || saving) return;
-		let active = true;
-		setValues(null);
-		void read().then(
-			(next) => { if (active) setValues(next); },
-			() => { if (active) setValues([]); },
-		);
-		return () => { active = false; };
-	}, [read, ended, saving, attempt]);
-	const pending = ended ? "已停止" : saving ? "正在保存" : !read ? "等待启动" : !values ? "检测中…" : "检测失败";
-	return (
-		<section className="android-dev-panel" aria-label="开发者工具">
-			<div className="cc-card-row">
-				<h3 className="cc-group">开发者工具</h3>
-				<button type="button" className="cc-link" disabled={!read || ended || saving || !values} onClick={() => retry(attempt + 1)}>重新检测</button>
-			</div>
-			<div className="cc-card" aria-live="polite">
-				{["终端权限", "Magisk", "Zygisk 原生桥", "LSPosed"].map((label, i) => (
-					<div key={label} className="cc-card-row"><span>{label}</span>
-						<span>{(!ended && !saving && read && values?.[i]) || pending}</span>
-					</div>
-				))}
-			</div>
-			<p className="android-pop-note">{progress ?? "显示当前手机的状态"}</p>
-		</section>
 	);
 }

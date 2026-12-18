@@ -49,7 +49,7 @@ export const readyRow = (v: AndroidVersion) => `Android ${v} is ready`;
 export const AFTER_SWITCH = "after the switch";
 /** About's first line (AboutSheet.tsx), for the visit's version. */
 export const aboutText = (v: AndroidVersion) =>
-	`LineageOS ${VERSIONS[v].lineage} (Android ${v}) on a real Linux kernel compiled to WebAssembly. It runs here, in this browser tab.`;
+	`LineageOS ${VERSIONS[v].lineage} (Android ${v})，通过 WebAssembly 在当前浏览器标签页中运行。`;
 export const FOOT = "基于 unkernel 构建 · 开源项目";
 /** The footer on every page: who wasmdroid is not. */
 export const LEGAL_FOOT = "wasmdroidx 是独立开源项目，与 Google LLC、LineageOS 项目及 microG 无关联，亦未获其背书或赞助。Android 和 Google Play 是 Google LLC 的商标。";
@@ -353,7 +353,7 @@ export const RECEIVE_WAITS = "A phone is loading into this browser. Open the lin
 export const SHARE_HOLDS = "A share runs. Restart and a reload wait until it is done or cancelled.";
 /** The share card's end when the saved phone is no longer the one the share's save made. */
 export const SHARE_SAVED_CHANGED = "The share stopped: the saved phone changed before it was sent. Press Share to try again.";
-export const SHARE_ABOUT = "Share sends your phone straight from your browser to theirs, encrypted. wasmdroidx keeps nothing of it.";
+export const SHARE_ABOUT = "分享时，手机存档会加密后在两个浏览器之间直接传输，服务端不保存存档。";
 const NO_PATH = "Your browsers could not connect directly. Some networks block it, such as phone networks, offices and hotels.";
 const NEW_LINK = "Make a new link to try again.";
 /**
@@ -475,64 +475,28 @@ export const TERM_KEYS_LABEL = "Extra keys";
 /** What's new's line for the terminal. */
 export const TERM_NEWS = "A root terminal into your phone (Terminal, beside the phone).";
 
-/** One day's changes to wasmdroid.dev (What's new): `date` is ISO (YYYY-MM-DD). */
+/** One day's changes to wasmdroidx (What's new): `date` is ISO (YYYY-MM-DD). */
 export type NewsEntry = { readonly date: string; readonly lines: readonly string[] };
 /** What's new (WhatsNewSheet.tsx), newest first: each release adds its entry on top. */
 export const WHATS_NEW: readonly NewsEntry[] = [
-	{ date: "2026-12-14", lines: [
-		"Android 15 joins 16 and 17. Choose it before Start.",
-		"Android 17's dark look has a new wallpaper, ocean night.",
-		"A dot at the phone's top left shows when Android is starting, still getting the rest in the background, or fully ready.",
-		"Install APK, Save my phone and Save and switch show their progress, and Save and switch gets the other version ready while it saves.",
+	{ date: "2026-12-19", lines: [
+		"手机下方新增浮动条，可直接打开 JsxposedX、Magisk 和 LSPosed。常用操作与设置收进左侧的「⋯」菜单。",
+		"首页换上了 wasmdroidx 新图标，浏览器标签页也能看到它。",
+		"「关于」新增中文使用说明和内置组件清单。点击「源码」可打开项目仓库，点击页脚的「问题反馈」可提交问题。",
+		"仓库已包含开发者版所需的四个安装文件。克隆源码时请使用 Git LFS 拉取 JsxposedX 安装包。",
 	] },
-	{ date: "2026-12-13", lines: [
-		"Choose your Android, 16 or 17, before Start. Each version starts from its own saved phone and keeps its own data, and a shared phone or a downloaded phone file opens on its own version.",
-	] },
-	{ date: "2026-12-12", lines: [
-		"A new phone image: less to download before Start and when you switch CPUs or screen size, and a lighter phone when idle. Phones saved before it continue on v7: the page offers it.",
-	] },
-	{ date: "2026-12-11", lines: [
-		"Files in and out of the phone: Add files sends your files into its Download folder, and Get files saves the phone's files to your computer.",
-		"A private relay: the phone's internet can go through a relay you run, on your computer or your server, with no speed cap. Choose it under Internet in the settings.",
-		"Internet in the settings and in About says what wasmdroid's relay sees: it passes your encrypted connections on and keeps no record of them.",
-		"Lighter when idle: less CPU, and animations twice as fast.",
-		"The first switch between light and dark is faster.",
-		TERM_NEWS,
-		"The phone's screen shows a shared phone while it arrives.",
-		"A shared phone now opens without downloading a phone first.",
-	] },
-	{ date: "2026-12-10", lines: [
-		"Share your phone with someone on a call: press Share, send them the link, and they go on with your phone in their own browser.",
-		"Before anything is sent, you both see two check words. Read them to each other, then press Send.",
-		"App bundles install too: drop a .apks, .xapk or .apkm file on the phone, or pick it with Install APK.",
-		"Games in .xapk files get their game data.",
-	] },
-	{ date: "2026-12-09", lines: [
-		"Google Play services through microG, and Aurora Store: sign in with your Google account and install apps.",
-		"Save your phone in this browser and continue it later.",
-		"Download your phone as one file and load it on another computer.",
-		"A smaller first download: about 400\u00a0MB (it was about 600\u00a0MB).",
-		"The phone is ready to touch about 2.6\u00a0s after Start (it was about 4\u00a0s).",
-		"The phone's internet: up to 3\u00a0MB/s (it was 1\u00a0MB/s).",
-		"More graphics chips can run it, among them NVIDIA and AMD on Windows.",
-		"A new page: the phone on a stage with its controls beside it, a light or dark Theme, and a mascot.",
-	] },
-	{ date: "2026-12-08", lines: ["On a first visit, the phone is no longer slow in its first seconds."] },
-	{ date: "2026-12-07", lines: [
-		"Internet in the phone: open the browser and load any site.",
-		"More Windows computers and phones with Mali graphics can run it, and Brave users get a message on what to change.",
-	] },
-	{ date: "2026-12-06", lines: [
-		"wasmdroid launched: Android 17 in a browser tab. Drop an APK on the phone to install and open it.",
-		"Chrome on Android phones can run it.",
-		"New buttons: Report a problem, Delete download and Restart Android.",
+	{ date: "2026-12-18", lines: [
+		"默认启动 Android 17 开发者版。首页和设置改用中文，重新排列了屏幕选项和启动按钮。",
+		"集成 Magisk 31.1、Zygisk 和 LSPosed 2.2.2。",
+		"预装 JsxposedX 6.1.3 和 JsxposedxFrida 2.0.1，默认未选择目标应用。",
+		"新增 Windows x64 免安装包构建脚本。解压生成的压缩包后，双击「启动.exe」即可打开网页。",
 	] },
 ];
 export const NEWS_LABEL = "更新日志";
 /** The button's name while the dot shows, so a screen reader hears the news too. */
 export const NEWS_NEW_LABEL = "更新日志，有未读内容";
-export const NEWS_TITLE = "更新日志";
-export const NEWS_LEAD = "最近的更新排在最前。";
+export const NEWS_TITLE = "wasmdroidx 更新日志";
+export const NEWS_LEAD = "开发者版 · Android 17";
 
 /** The status line `apk room`: a change leaves the data disk's save image (`bytes`) over what a save holds (`most`); `removable` false: it was over already, so removing the app would not help. `after` names the change ("this install", "these files"). */
 export const saveRoomLost = (bytes: number, most: number, removable = true, after = "this install") =>

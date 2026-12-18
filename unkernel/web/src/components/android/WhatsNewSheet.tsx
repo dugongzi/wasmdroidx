@@ -22,11 +22,11 @@ export function WhatsNewSheet() {
 	return (
 		<Dialog id="whatsnew" open={open} onCancel={close} size="sheet" labelledBy="whatsnew-title" className="android-sheet">
 			<AlertContent id="whatsnew" icon="mark" title={NEWS_TITLE} msg={NEWS_LEAD}
-				actions={<AlertButton kind="primary" onClick={close}>Close</AlertButton>}>
+				actions={<AlertButton kind="primary" onClick={close}>关闭</AlertButton>}>
 				<div className="android-sheet-body">
 					{WHATS_NEW.map((e) => (
 						<section key={e.date}>
-							<h3>{newsDate(e.date)}</h3>
+							<h3><time dateTime={e.date}>{newsDate(e.date)}</time></h3>
 							<ul>
 								{e.lines.map((l) => <li key={l}>{l}</li>)}
 							</ul>

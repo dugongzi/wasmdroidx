@@ -6,8 +6,6 @@
 
 export const NEWS_SEEN_KEY = "wasmdroid.news-seen";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** The dot shows: the stored value is missing, not a date or older than `newest`. A refused read shows no dot. */
 export function hasNews(get: () => string | null, newest: string): boolean {
 	try {
@@ -27,8 +25,8 @@ export function markNewsSeen(get: () => string | null, set: (key: string, value:
 	} catch { /* the dot shows again at the next visit */ }
 }
 
-/** An ISO day as "9 Dec 2026": a fixed English month list, so every browser shows the same text. */
+/** Render the recorded day without a timezone conversion. */
 export function newsDate(iso: string): string {
 	const [y, m, d] = iso.split("-");
-	return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
+	return `${y}年${Number(m)}月${Number(d)}日`;
 }

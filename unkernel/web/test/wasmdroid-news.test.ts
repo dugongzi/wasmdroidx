@@ -47,9 +47,9 @@ test("markNewsSeen: a refused read writes nothing, a refused write does not thro
 	assert.doesNotThrow(() => markNewsSeen(() => null, () => { throw new Error("denied"); }, "2026-12-09"));
 });
 
-test("newsDate shows a day, a short English month and the year", () => {
-	assert.equal(newsDate("2026-12-09"), "9 Dec 2026");
-	assert.equal(newsDate("2026-01-01"), "1 Jan 2026");
+test("newsDate shows Chinese dates without leading zeros", () => {
+	assert.equal(newsDate("2026-12-09"), "2026年12月9日");
+	assert.equal(newsDate("2026-01-01"), "2026年1月1日");
 });
 
 test("BrandRow names the button NEWS_NEW_LABEL while the dot shows", () => {

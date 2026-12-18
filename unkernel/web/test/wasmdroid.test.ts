@@ -45,9 +45,9 @@ test("limitHintIn: a failure text that names one of the Worker's routes gets the
 	assert.equal(limitHintIn("the kernel worker died", page), null);
 });
 test("SITE: the name, the contact and the source links", () => {
-	assert.equal(SITE.name, "wasmdroid");
+	assert.equal(SITE.name, "wasmdroidx");
 	assert.equal(SITE.contact, "contact@wasmdroid.dev");
-	assert.equal(SITE.source[0].href, "https://github.com/Aditya1404Sal/wasmdroid");
+	assert.equal(SITE.source[0].href, "https://github.com/dugongzi/wasmdroidx");
 	assert.equal(SITE.source[1].href, SITE.relaySource);
 	assert.equal(SITE.relaySource, "https://github.com/Aditya1404Sal/wasmdroid/tree/main/relay");
 	for (const l of SITE.source.slice(2)) assert.match(l.href, /^https:\/\/github\.com\/Aditya1404Sal\/unkernel\/tree\/wasmdroid\/v3/);

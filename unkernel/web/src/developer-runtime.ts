@@ -153,5 +153,16 @@ sync`);
 		}
 		throw new Error(why);
 	}
-	return { start, status };
+	// The LSPosed manager uses its module's action, not a launcher activity.
+	async function openApp(app: "Magisk" | "LSPosed" | "JsxposedX") {
+		if (app === "LSPosed") {
+			if (!(await status()).loaded) throw new Error("LSPosed 尚未桥接");
+			await run("am broadcast -a android.telephony.action.SECRET_CODE -d android_secret_code://5776733 android");
+			return;
+		}
+		const component = app === "Magisk" ? "com.topjohnwu.magisk/.ui.MainActivity" : "com.jsxposed.x/.MainActivity";
+		const result = await run("cmd activity start-activity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n " + component + " 2>&1");
+		if (/Error:|Error type|Exception|Permission Denial/i.test(result)) throw new Error(app + " 未安装或无法启动");
+	}
+	return { start, status, openApp };
 }

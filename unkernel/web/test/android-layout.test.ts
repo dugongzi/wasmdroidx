@@ -145,16 +145,12 @@ test("android.css draws with the rule's numbers", () => {
 	assert.equal(EDGE_ROW_H, Math.floor(6 + 24.5 + 10));
 });
 
-test("the state dot: at the stage's corner, but at the slim row's left end while a narrow phone runs edge to edge", () => {
-	assert.equal(decls(".stage-dot-corner").position, "absolute");
-	assert.equal(decls(".stage-dot-row").display, "none", "the row's dot shows only on a narrow running page");
-	const narrow = css.lastIndexOf(`@media (max-width: ${STACK_BELOW - 0.02}px)`);
-	assert.equal(decls('#android[data-layout="stack"][data-phase="phone"] .stage-dot-corner', narrow).display, "none", "the disc stays off the screen");
-	assert.equal(decls('#android[data-layout="stack"][data-phase="phone"] .stage-dot-row', narrow).display, "grid");
-	// No taller than one line of .btn-sm, so the row keeps EDGE_ROW_H.
-	assert.ok(Number.parseFloat(decls(".stage-dot-row").height ?? "") <= 24.5);
+test("the dock starts with More and exposes log and terminal next to navigation", () => {
 	const source = (name: string) => readFileSync(new URL(`../src/components/android/${name}`, import.meta.url), "utf8");
-	assert.match(source("PhoneRow.tsx"), /<nav id="android-row"[^>]*>\s*<StageDot where="row" \/>/, "the row's first item");
+	const row = source("PhoneRow.tsx").split('className="dock-actions"')[0]!;
+	assert.match(row, /<nav id="android-row"[^>]*>\s*<button id="settings"/);
+	assert.match(row, /id="row-apps"[\s\S]*id="android-details"[\s\S]*id="row-term"[\s\S]*id="row-off"/);
+	assert.doesNotMatch(source("SettingsPopover.tsx"), /id="android-details"|id="row-term"/);
 	assert.match(source("Phone.tsx"), /<StageDot where="corner" \/>/);
 });
 
@@ -226,7 +222,7 @@ test("android.css times the move with MOVE's numbers", () => {
 });
 
 test("android.css: the files tiles sit after Install APK in the wide grid; each layout hides the other's buttons", () => {
-	assert.match(decls('#android[data-layout="wide"] .android-cc')["grid-template-areas"] ?? "", /"apk addfiles" "getfiles full" "look restart"/);
+	assert.match(decls('#android[data-layout="wide"] .android-cc')["grid-template-areas"] ?? "", /"apk apk apk term term term" "addfiles addfiles addfiles getfiles getfiles getfiles" "full full full look look look"/);
 	assert.equal(decls('#android[data-layout="wide"] #row-addfiles')["grid-area"], "addfiles");
 	assert.equal(decls('#android[data-layout="wide"] #row-getfiles')["grid-area"], "getfiles");
 	assert.match(css, /#android\[data-layout="stack"\] :is\(#row-addfiles, #row-getfiles\) \{ display: none; \}/);
@@ -268,7 +264,7 @@ test("android.css: on a stacked page a Save's move plays over the Files sheet, a
 test("the settings are one item of the wide grid: the Phone card's rows, then Internet's choices as tiles", () => {
 	const row = readFileSync(new URL("../src/components/android/RelayRow.tsx", import.meta.url), "utf8");
 	assert.match(row, /<div className="cc-relay">/);
-	assert.match(decls('#android[data-layout="wide"] .android-cc')["grid-template-areas"] ?? "", /"rule2 rule2" "settings settings" "rule3 rule3"/);
+	assert.match(decls('#android[data-layout="wide"] .android-cc')["grid-template-areas"] ?? "", /"rule2 rule2 rule2 rule2 rule2 rule2" "settings settings settings settings settings settings" "rule3 rule3 rule3 rule3 rule3 rule3"/);
 	assert.equal(decls('#android[data-layout="wide"] .cc-settings')["grid-area"], "settings");
 	// A card row: the label at the start, the control at the end, 12 px between them at least; a hairline between rows.
 	const cardRow = decls(".cc-card-row");
@@ -291,24 +287,28 @@ test("the settings are one item of the wide grid: the Phone card's rows, then In
 	assert.match(banner.background ?? "", /var\(--color-warn\)/);
 });
 
-test("the Terminal tile is its own row under the tiles, and the column holds the overlay", () => {
-	// Under the last tile row (the files tiles sit between Install APK and Full screen).
-	assert.match(css, /"look restart" "term term" "nostore nostore"/);
+test("the dock keeps app shortcuts separate from the settings menu", () => {
+	const menu = readFileSync(new URL("../src/components/android/SettingsPopover.tsx", import.meta.url), "utf8");
+	const row = readFileSync(new URL("../src/components/android/PhoneRow.tsx", import.meta.url), "utf8");
+	assert.doesNotMatch(menu, /DeveloperPanel|android-dev-panel|android-report-open/);
+	assert.match(menu, /<PhoneActions \/>/);
+	assert.match(row, /id="settings"[\s\S]*<DeveloperShortcuts \/>[\s\S]*id="row-back"/);
+	assert.equal(decls("#android-row .dev-apps").display, "flex");
+});
+
+test("the terminal overlay stays in the column", () => {
 	assert.match(css, /#android\[data-layout="wide"\] #row-term \{[^}]*grid-area: term/);
 	assert.match(css, /#android\[data-layout="wide"\] #android-column \{[^}]*position: relative/);
 	assert.match(css, /\.android-cc\[data-ended\] :is\([^)]*#row-term/);
 	// While the panel shows, the column does not scroll: the overlay (inset 0) stays on the column's box.
 	assert.match(css, /#android-column:has\(#term-panel:not\(\[data-hidden\]\)\) \{[^}]*overflow: hidden/);
-	assert.equal(decls('#android[data-layout="wide"] #row-term')["margin-top"], "8px");
 });
 
-test("below 640 px the Terminal tile shows its icon only, so the slim row keeps its two lines at 390 px (F4)", () => {
-	const narrow = css.lastIndexOf(`@media (max-width: ${STACK_BELOW - 0.02}px)`);
-	assert.equal(decls('#android[data-layout="stack"] #row-term .cc-term-name', narrow).display, "none");
-	assert.ok(!css.slice(0, narrow).includes("#row-term .cc-term-name"), "the name hides only below 640 px");
+test("the terminal is an icon button and shortcut artwork stays opaque while booting", () => {
 	const row = readFileSync(new URL("../src/components/android/PhoneRow.tsx", import.meta.url), "utf8");
 	assert.match(row, /id="row-term"[^>]*aria-label=\{TERM_LABEL\}/);
-	assert.match(row, /<PromptIcon size=\{16\} \/><span className="cc-term-name">\{TERM_LABEL\}<\/span><\/button>/);
+	assert.match(row, /onClick=\{toggleTerm\}><PromptIcon/);
+	assert.equal(decls("#android #android-row .dev-apps button").opacity, "1");
 });
 
 test("below 640 px Files and Theme show their icons only too, so the phone-width row keeps two lines at 390 px (I7)", () => {

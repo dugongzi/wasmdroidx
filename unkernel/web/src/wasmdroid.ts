@@ -27,7 +27,7 @@ export const SITE = {
 	turnstileKey: typeof __KW_TURNSTILE__ === "string" ? __KW_TURNSTILE__ : "1x00000000000000000000AA",
 	repo: "https://github.com/pithings/unkernel",
 	source: [
-		{ label: "the wasmdroid project (the site, its Worker, how to build and deploy)", href: "https://github.com/Aditya1404Sal/wasmdroid" },
+		{ label: "wasmdroidx 源码", href: "https://github.com/dugongzi/wasmdroidx" },
 		{ label: "the private relay program and its scripts", href: "https://github.com/Aditya1404Sal/wasmdroid/tree/main/relay" },
 		{ label: "the Android port (kernel patches, Android image recipe, this page)", href: "https://github.com/Aditya1404Sal/unkernel/tree/wasmdroid/v3" },
 		{ label: "the Android image recipe", href: "https://github.com/Aditya1404Sal/unkernel/tree/wasmdroid/v3/guest/distro/android" },

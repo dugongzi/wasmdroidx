@@ -1484,12 +1484,10 @@ armStart();
 /** The Start ring continues the saved phone while the welcome card offers it. */
 const ringContinues = () => !!androidUi.get().welcome && !!offered;
 // The circle's buttons (Circle.tsx renders them when they apply; Delete's Download a copy first), the welcome card's and
-// the save cards' (SaveCards.tsx: the downloads), and the panel's Report a problem, whose links are made at the click
-// (this moment's time and window), unless a failure's card already holds its own.
+// the save cards' download buttons.
 document.addEventListener("click", (e) => {
 	const t = e.target instanceof Element ? e.target : null;
-	if (t?.closest("#android-report-open")) { if (!androidUi.get().error) report("a problem with the running phone"); }
-	else if (t?.closest("#start")) choose(ringContinues() ? "continue" : "new");
+	if (t?.closest("#start")) choose(ringContinues() ? "continue" : "new");
 	else if (t?.closest("#continue-saved")) choose("continue");
 	else if (t?.closest("#start-new")) choose("new");
 	else if (t?.closest("#delete-saved") || t?.closest("#delete-gone") || t?.closest("#delete-unreadable")) void deleteSavePressed();
@@ -2057,8 +2055,8 @@ function phoneRuns(vm: WorkerKernel, s: Served, from: Restored | undefined, id: 
 			if (!vars.env.BOOTCLASSPATH) throw new Error("Android 运行环境尚未就绪");
 			const runtime = developerRuntime(vm, vars.env, stop.signal);
 			if (!from) await runtime.start(progress);
-			if (!stop.signal.aborted) androidUi.set({ readDeveloperStatus: async () => (await runtime.status()).values });
-			progress(from ? "已恢复开发者存档，请核对下方状态" : "系统桥接已验证");
+			if (!stop.signal.aborted) androidUi.set({ openDeveloperApp: runtime.openApp, readDeveloperStatus: async () => (await runtime.status()).values });
+			progress(from ? "已恢复开发者存档" : "系统桥接已验证");
 		} catch (e) {
 			progress("初始化失败 · " + String(e));
 			if (!stop.signal.aborted) androidUi.set({ readDeveloperStatus });
@@ -2068,7 +2066,7 @@ function phoneRuns(vm: WorkerKernel, s: Served, from: Restored | undefined, id: 
 	};
 	if (from) ready();
 	else onBoot.push(ready);
-	void vm.exited.then(() => { stop.abort(); androidUi.set({ readDeveloperStatus: undefined, developerBusy: false, developerProgress: undefined }); });
+	void vm.exited.then(() => { stop.abort(); androidUi.set({ openDeveloperApp: undefined, readDeveloperStatus: undefined, developerBusy: false, developerProgress: undefined }); });
 }
 
 /**

@@ -357,69 +357,13 @@ test("the theme switch is called Theme", () => {
 	assert.equal(THEME_LABEL, "Theme");
 });
 
-/** v9's entry: the new phone image. */
-const V9_NEWS = "A new phone image: less to download before Start and when you switch CPUs or screen size, and a lighter phone when idle. Phones saved before it continue on v7: the page offers it.";
-/** v10's entry: the Android switch. */
-const V10_NEWS = "Choose your Android, 16 or 17, before Start. Each version starts from its own saved phone and keeps its own data, and a shared phone or a downloaded phone file opens on its own version.";
-
-/** v10.1's entry: Android 15, the ocean night wallpaper, the state dot and the progress of the saves. */
-const V10_1_NEWS = [
-	"Android 15 joins 16 and 17. Choose it before Start.",
-	"Android 17's dark look has a new wallpaper, ocean night.",
-	"A dot at the phone's top left shows when Android is starting, still getting the rest in the background, or fully ready.",
-	"Install APK, Save my phone and Save and switch show their progress, and Save and switch gets the other version ready while it saves.",
-];
-
-test("WHATS_NEW: v10.1's entry is first, v10's second, their dates unique", () => {
-	assert.deepEqual(WHATS_NEW[0], { date: "2026-12-14", lines: V10_1_NEWS });
-	assert.deepEqual(WHATS_NEW[1], { date: "2026-12-13", lines: [V10_NEWS] });
-	assert.equal(WHATS_NEW.filter((e) => e.date === WHATS_NEW[0]!.date).length, 1);
-	assert.equal(WHATS_NEW.filter((e) => e.lines.includes(V10_NEWS)).length, 1);
-});
-
-test("WHATS_NEW: the exact entries, newest first", () => {
-	assert.deepEqual(WHATS_NEW, [
-		{ date: "2026-12-14", lines: V10_1_NEWS },
-		{ date: "2026-12-13", lines: [V10_NEWS] },
-		{ date: "2026-12-12", lines: [V9_NEWS] },
-		{ date: "2026-12-11", lines: [
-			"Files in and out of the phone: Add files sends your files into its Download folder, and Get files saves the phone's files to your computer.",
-			"A private relay: the phone's internet can go through a relay you run, on your computer or your server, with no speed cap. Choose it under Internet in the settings.",
-			"Internet in the settings and in About says what wasmdroid's relay sees: it passes your encrypted connections on and keeps no record of them.",
-			"Lighter when idle: less CPU, and animations twice as fast.",
-			"The first switch between light and dark is faster.",
-			"A root terminal into your phone (Terminal, beside the phone).",
-			"The phone's screen shows a shared phone while it arrives.",
-			"A shared phone now opens without downloading a phone first.",
-		] },
-		{ date: "2026-12-10", lines: [
-			"Share your phone with someone on a call: press Share, send them the link, and they go on with your phone in their own browser.",
-			"Before anything is sent, you both see two check words. Read them to each other, then press Send.",
-			"App bundles install too: drop a .apks, .xapk or .apkm file on the phone, or pick it with Install APK.",
-			"Games in .xapk files get their game data.",
-		] },
-		{ date: "2026-12-09", lines: [
-			"Google Play services through microG, and Aurora Store: sign in with your Google account and install apps.",
-			"Save your phone in this browser and continue it later.",
-			"Download your phone as one file and load it on another computer.",
-			"A smaller first download: about 400\u00a0MB (it was about 600\u00a0MB).",
-			"The phone is ready to touch about 2.6\u00a0s after Start (it was about 4\u00a0s).",
-			"The phone's internet: up to 3\u00a0MB/s (it was 1\u00a0MB/s).",
-			"More graphics chips can run it, among them NVIDIA and AMD on Windows.",
-			"A new page: the phone on a stage with its controls beside it, a light or dark Theme, and a mascot.",
-		] },
-		{ date: "2026-12-08", lines: ["On a first visit, the phone is no longer slow in its first seconds."] },
-		{ date: "2026-12-07", lines: [
-			"Internet in the phone: open the browser and load any site.",
-			"More Windows computers and phones with Mali graphics can run it, and Brave users get a message on what to change.",
-		] },
-		{ date: "2026-12-06", lines: [
-			"wasmdroid launched: Android 17 in a browser tab. Drop an APK on the phone to install and open it.",
-			"Chrome on Android phones can run it.",
-			"New buttons: Report a problem, Delete download and Restart Android.",
-		] },
-	]);
-	assert.equal(hasNews(() => "2026-12-10", WHATS_NEW[0]!.date), true, "the dot lights for a visitor who read the 2026-12-10 entry");
+test("WHATS_NEW: wasmdroidx entries are in Chinese, newest first", () => {
+	const entries = new Map(WHATS_NEW.map(e => [e.date, e.lines.join(" ")]));
+	assert.match(entries.get("2026-12-19") ?? "", /wasmdroidx/);
+	assert.match(entries.get("2026-12-18") ?? "", /LSPosed 2\.2\.2/);
+	for (const e of WHATS_NEW) for (const line of e.lines) assert.match(line, /\p{Script=Han}/u);
+	assert.equal(hasNews(() => "2026-12-14", WHATS_NEW[0]!.date), true);
+	assert.equal(hasNews(() => WHATS_NEW[0]!.date, WHATS_NEW[0]!.date), false);
 	const dates = WHATS_NEW.map((e) => e.date);
 	assert.deepEqual(dates, [...dates].sort().reverse());
 	assert.equal(new Set(dates).size, dates.length);
@@ -430,7 +374,7 @@ test("WHATS_NEW: the exact entries, newest first", () => {
 		for (const l of e.lines) assert.match(l, /\S/);
 	}
 	assert.deepEqual([NEWS_LABEL, NEWS_NEW_LABEL, NEWS_TITLE, NEWS_LEAD],
-		["What's new", "What's new, with news you have not read", "What's new", "What changed on wasmdroid.dev, newest first."]);
+		["更新日志", "更新日志，有未读内容", "wasmdroidx 更新日志", "开发者版 · Android 17"]);
 });
 
 test("terminal: the design's copy, word for word", () => {
@@ -476,12 +420,12 @@ test("the key bar's labels and names", () => {
 test("About's text matches the image's apps and what a reload keeps", () => {
 	const src = readFileSync(new URL("../src/components/android/AboutSheet.tsx", import.meta.url), "utf8");
 	for (const want of [
-		"Six open-source apps from F-Droid come with it, and microG, which stands in for Google Play services.",
-		"Each app's name links to its F-Droid page, which links its source; microG's line links its source.",
-		"An app you install stays only if you save your phone (Save my phone); otherwise it is gone when you reload the page.",
+		"六款来自 F-Droid 的开源应用和 microG",
+		"https://f-droid.org/packages/",
+		"刷新前请保存手机，否则新安装的应用会丢失。",
 		"com.aurora.store",
 		"github.com/microg/GmsCore",
-		"Drop an app file (.apk, .apks, .xapk or .apkm) on the phone, or pick one with Install APK. Android installs it and opens it.",
+		"拖入 .apk、.apks、.xapk 或 .apkm 文件即可安装。",
 	]) assert.ok(src.includes(want), want);
 	assert.ok(!src.includes("Seven open-source apps"));
 });
@@ -705,7 +649,7 @@ test("a local build's words: its internet, and no human check", () => {
 	assert.equal(checkingText(false), "Checking you're human…");
 	assert.equal(circleWords({ kind: "checking" }, now).title, "Checking you're human…");
 	const about = readFileSync(new URL("../src/components/android/AboutSheet.tsx", import.meta.url), "utf8");
-	assert.match(about, /internetLines\(use\)/);
+	assert.ok(about.includes("通过本机中继联网"));
 	assert.match(about, /useAndroidUi\(relayUseOf\)/);
 	assert.ok(!about.includes("aboutInternet"), "the old equality-checked paragraph is gone");
 	assert.match(about, /!LOCAL_RUN && <p>\{SHARE_ABOUT\}<\/p>/);
@@ -884,7 +828,7 @@ test("the Internet group, the no-answer notice and About use the relay's copy an
 	for (const c of ["relayDown(", "relayDownText(", "USE_OURS_LABEL", "chooseOurRelay(", "uiRelayChosen(", "RELAY_NOT_KEPT", "restartAsk: {}", 'id="relay-down"', 'id="relay-ours"']) assert.ok(page.includes(c), c);
 	assert.ok(page.indexOf("uiRelayChosen(") < page.indexOf("restartAsk: {}"), "a link relay's ?wisp= goes before Restart's question");
 	const about = src("AboutSheet.tsx");
-	for (const c of ["internetLines(", "RELAY_HOWTO_LINK", 'id="about-relay"', "aboutAt", "RELAY_CAUTIOUS"]) assert.ok(about.includes(c), c);
+	for (const c of ["use.host", "查看自建中继指南", 'id="about-relay"', "aboutAt", "中继可看到连接的目标地址和端口"]) assert.ok(about.includes(c), c);
 	assert.match(about, /!LOCAL_RUN && \(?[\s\S]*?id="about-relay"[\s\S]*?onClick=\{openRelayGuide\}/);
 	// The group's Set up button opens the guide, not About; the guide is a sheet with Copy on its commands, its host the test site's there.
 	assert.equal(row.match(/onClick=\{openRelayGuide\}/g)?.length, 1);
@@ -1012,7 +956,7 @@ test("legal.html: not affiliated with Mozilla, F-Droid or Aurora OSS either, and
 test("legal.html and About say the licences page tells where the Android image's source is", () => {
 	assert.ok(legalText.includes("Licences and notices: the open-source code in the page, where the source of the Android image is, and the written offer"));
 	const about = readFileSync(new URL("../src/components/android/AboutSheet.tsx", import.meta.url), "utf8");
-	assert.ok(about.includes("the open-source code in this page and its notices</a>, and where the Android image's source is."));
+	assert.ok(about.includes("{LICENCES_LINK}</a>（含 Android 镜像源码说明）"));
 });
 
 const thirdParty = readFileSync(new URL("../../THIRD-PARTY.md", import.meta.url), "utf8");
@@ -1112,7 +1056,7 @@ test("THIRD-PARTY.md: the kernel bundle's source is the fork's, the recipe is a 
 
 test("the About sheet's Aurora note says unofficial and links Legal", () => {
 	const src = readFileSync(new URL("../src/components/android/AboutSheet.tsx", import.meta.url), "utf8");
-	assert.ok(src.includes("an unofficial Google Play client, not made or endorsed by Google; using it may break Google Play's terms (see Legal)"));
+	assert.ok(src.includes("非官方 Google Play 客户端，未经 Google 背书，使用时可能违反 Google Play 条款，详见法律声明"));
 	assert.ok(!src.includes("sign in with your Google account\""));
 	assert.ok(src.includes("href={SITE.legal}"));
 });
@@ -1180,11 +1124,11 @@ test("Save and switch's dialog: the approved title and rows; the note says the p
 });
 
 test("About names the visit's version; 17's words are the page's before the switch", () => {
-	assert.equal(aboutText("17"), "LineageOS 24 (Android 17) on a real Linux kernel compiled to WebAssembly. It runs here, in this browser tab.");
-	assert.equal(aboutText("16"), "LineageOS 23.2 (Android 16) on a real Linux kernel compiled to WebAssembly. It runs here, in this browser tab.");
-	assert.equal(aboutText("15"), "LineageOS 22.2 (Android 15) on a real Linux kernel compiled to WebAssembly. It runs here, in this browser tab.");
+	assert.equal(aboutText("17"), "LineageOS 24 (Android 17)，通过 WebAssembly 在当前浏览器标签页中运行。");
+	assert.equal(aboutText("16"), "LineageOS 23.2 (Android 16)，通过 WebAssembly 在当前浏览器标签页中运行。");
+	assert.equal(aboutText("15"), "LineageOS 22.2 (Android 15)，通过 WebAssembly 在当前浏览器标签页中运行。");
 	const src = readFileSync(new URL("../src/components/android/AboutSheet.tsx", import.meta.url), "utf8");
 	assert.match(src, /msg=\{aboutText\(android\)\}/);
-	assert.match(src, /<li>Android is LineageOS \{VERSIONS\[android\]\.lineage\}, from <a href=\{VERSIONS\[android\]\.build\} target="_blank" rel="noopener">jqssun's build for QEMU<\/a>\./);
+	assert.ok(src.includes("href={VERSIONS[android].build}"));
 	assert.equal(VERSIONS["17"].build, SITE.lineage.build, "17's build link is the page's before the switch");
 });

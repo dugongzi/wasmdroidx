@@ -55,7 +55,7 @@ export function Page() {
 		const ro = new ResizeObserver(measure);
 		ro.observe(el, { box: "border-box" });
 		return () => ro.disconnect();
-	}, [res]);
+	}, [res, phase]);
 	return (
 		<div id="android" ref={page} data-phase={phase} data-layout={layout} style={{ "--col": `${column}px` } as CSSProperties}>
 			<Notes />

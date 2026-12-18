@@ -26,7 +26,7 @@ export function Column() {
 	// or a click.
 	const covered = useAndroidUi((s) => s.layout === "wide" && (s.filesOpen || (s.phase === "phone" && s.term.shown)));
 	return (
-		<aside id="android-column" aria-label="wasmdroid">
+		<aside id="android-column" aria-label="wasmdroidx">
 			<div className="android-col-landing"><ReceiveCard /><WelcomeCard /><UpdateCard /><UnreadableCard /><Landing /></div>
 			<div className="android-col-panel" inert={covered}><ControlPanel /></div>
 			<LegalFoot inert={covered} />

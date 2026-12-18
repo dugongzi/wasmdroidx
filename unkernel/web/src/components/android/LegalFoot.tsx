@@ -13,7 +13,7 @@ export function LegalFoot({ inert }: { inert: boolean }) {
 			<nav aria-label={LEGAL_LINK}>
 				<a href={SITE.legal} target="_blank" rel="noopener">{LEGAL_LINK}</a>
 				<a href={SITE.licenses} target="_blank" rel="noopener">{LICENCES_LINK}</a>
-				<a href={`mailto:${SITE.contact}`} target="_blank" rel="noopener">{SITE.contact}</a>
+				<a href={SITE.source[0].href + "/issues"} target="_blank" rel="noopener">问题反馈</a>
 			</nav>
 		</footer>
 	);

@@ -26,24 +26,24 @@ export function DetailsSheet() {
 	useEffect(() => {
 		const log = document.getElementById("log");
 		if (open && log) log.scrollTop = log.scrollHeight;
-		if (was.current && !open) document.getElementById("settings")?.focus();
+		if (was.current && !open) document.getElementById("android-details")?.focus();
 		was.current = open;
 	}, [open]);
 	return (
 		<Dialog id="details" open={open} onCancel={close} size="sheet" labelledBy="details-title" className="android-sheet android-details">
-			<h2 id="details-title" className="alert-title">Details</h2>
+			<h2 id="details-title" className="alert-title">运行日志</h2>
 			{what && <p className="alert-msg">{what}</p>}
 			<div className="android-sheet-body">
-				<h3>Status</h3>
+				<h3>系统状态</h3>
 				{open && <StatusLines />}
 				<details id="details-dev">
-					<summary>For developers</summary>
+					<summary>开发者说明</summary>
 					<Developers />
 				</details>
-				<h3>Console</h3>
+				<h3>控制台输出</h3>
 			</div>
 			<pre id="log" className="alert-detail" />
-			<div className="alert-actions"><AlertButton kind="primary" onClick={close}>Close</AlertButton></div>
+			<div className="alert-actions"><AlertButton kind="primary" onClick={close}>关闭</AlertButton></div>
 		</Dialog>
 	);
 }

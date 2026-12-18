@@ -130,6 +130,7 @@ export interface FilesApi {
 export interface AndroidUi {
 	developerProgress?: string;
 	developerBusy?: boolean;
+	openDeveloperApp?: (app: "Magisk" | "LSPosed" | "JsxposedX") => Promise<void>;
 	readDeveloperStatus?: () => Promise<string[]>;
 	/** The status lines, a copy of android.ts's state (uiStatus: at most one a frame). */
 	status: Record<string, string>;
@@ -360,7 +361,7 @@ export const setPhase = (phase: AndroidUi["phase"]) => androidUi.set({ phase });
  * then tells its session (layoutChanged).
  */
 export function setLayout(win: Size, screen: Size) {
-	const { layout, column } = chooseLayout(win, screen);
+	const { layout, column } = androidUi.get().phase === "phone" ? { layout: "stack" as const, column: 0 } : chooseLayout(win, screen);
 	const now = androidUi.get();
 	if (now.layout === layout && now.column === column) return;
 	const crossed = now.layout !== layout;

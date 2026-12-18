@@ -35,17 +35,34 @@
 #android[data-layout="stack"] { grid-template-rows: auto calc(100% - 151px) auto; grid-template-areas: "notes" "stage" "column"; overflow-y: auto; }
 #android[data-layout="stack"][data-phase="phone"] { grid-template-rows: auto minmax(0, 1fr) auto; --gutter: 8px; --stage-py: 12px; --stage-px: 8px; }
 
-/* The stage: pale green on the light page, deep green on the dark one, each with a 1 px inset edge; it clips the frame's
+/* The stage: a cool grid with a soft light behind the phone, each with a 1 px inset edge; it clips the frame's
    shadow. An APK over the page (android-apk.ts toggles #android's `drop`) outlines it. Full screen shows the phone alone
    on black (#android #left:fullscreen outranks the dark rule). The files portal and its move are placed in it. */
 #left {
 	grid-area: stage; position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; overflow: clip;
 	padding: var(--stage-py) var(--stage-px); border-radius: 12px;
-	background: radial-gradient(130% 100% at 50% 0%, #eef7f1 0%, #d9eadf 70%); box-shadow: inset 0 0 0 1px #cfe3d6;
+	box-shadow: inset 0 0 0 1px var(--grid-edge);
 }
-:root[data-theme="dark"] #left {
-	background: radial-gradient(130% 100% at 50% 0%, #0f3d27 0%, #05140d 70%); box-shadow: inset 0 0 0 1px #12301f;
+#android {
+	--grid-base: #eaf0fa; --grid-line: #41669e23; --grid-node: #567cb85c;
+	--grid-glow: #ffffffea; --grid-halo: #80bdff42; --grid-edge: #688ab32b;
 }
+:root[data-theme="dark"] #android {
+	--grid-base: #090f1c; --grid-line: #93b9ff1c; --grid-node: #83bcff58;
+	--grid-glow: #28416e; --grid-halo: #1859b42e; --grid-edge: #94bfff24;
+}
+#left, #android[data-phase="phone"] {
+	background-color: var(--grid-base);
+	background-image:
+		radial-gradient(circle at center, var(--grid-node) 1.2px, transparent 1.5px),
+		linear-gradient(to right, transparent 15px, var(--grid-line) 15.5px 16.5px, transparent 17px),
+		linear-gradient(to bottom, transparent 15px, var(--grid-line) 15.5px 16.5px, transparent 17px),
+		radial-gradient(ellipse 45% 78% at 50% 43%, var(--grid-glow), transparent),
+		radial-gradient(ellipse 62% 72% at 50% 55%, var(--grid-halo), transparent);
+	background-size: 128px 128px, 32px 32px, 32px 32px, cover, cover;
+	background-position: center;
+}
+#android[data-phase="phone"] #left:not(:fullscreen) { background: transparent; box-shadow: none; }
 #android.drop #left { outline: 2px dashed var(--color-accent); outline-offset: -6px; }
 #android #left:fullscreen { padding: 0; border-radius: 0; background: #000; box-shadow: none; }
 #android #left:fullscreen .android-frame { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -448,7 +465,7 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 	--off-w: 76px;
 	display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 8px;
 	grid-template-areas:
-		"brand brand brand brand brand brand" "state state state state state state" "savecard savecard savecard savecard savecard savecard" "save save save save save save" "apk apk apk addfiles addfiles addfiles" "getfiles getfiles getfiles full full full" "look look look restart restart restart" "term term term term term term" "nostore nostore nostore nostore nostore nostore" "apkinfo apkinfo apkinfo apkinfo apkinfo apkinfo" "rule1 rule1 rule1 rule1 rule1 rule1"
+		"brand brand brand brand brand brand" "state state state state state state" "savecard savecard savecard savecard savecard savecard" "save save save save save save" "apk apk apk term term term" "addfiles addfiles addfiles getfiles getfiles getfiles" "full full full look look look" "restart restart restart restart restart restart" "nostore nostore nostore nostore nostore nostore" "apkinfo apkinfo apkinfo apkinfo apkinfo apkinfo" "rule1 rule1 rule1 rule1 rule1 rule1"
 		"back back home home apps apps" "rule2 rule2 rule2 rule2 rule2 rule2" "settings settings settings settings settings settings" "rule3 rule3 rule3 rule3 rule3 rule3"
 		"links links links links links links" "report report report report report report" "adv adv adv adv adv adv";
 }
@@ -829,7 +846,6 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 	#android[data-layout="stack"][data-phase="phone"] .stage-dot-row { display: grid; }
 	#android[data-layout="stack"] :is(.android-col-landing, .android-notes, .android-legal) { padding-inline: 8px; }
 	/* Terminal, Files and Theme are their icons (each name the button's aria-label), so the slim row keeps two lines at 390 px. */
-	#android[data-layout="stack"] #row-term .cc-term-name { display: none; }
 	#android[data-layout="stack"] #row-files .cc-files-name { display: none; }
 	#android[data-layout="stack"] #row-look .cc-look-name { display: none; }
 	/* About, What's new, the relay guide and Details along the bottom edge, as the popover is. */
@@ -1016,7 +1032,61 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 #android[data-layout="wide"] .cc-card-row .android-seg { font-family: var(--font-sans); }
 
 .android-dev-badge { font: 500 11px/1.6 var(--font-sans); white-space: nowrap; color: var(--color-ok); border: 1px solid currentColor; padding: 1px 6px; border-radius: 6px; }
-.android-dev-panel { margin-top: 12px; }
-.android-dev-panel .cc-group { margin: 0; }
-.android-dev-panel .cc-card-row > span:last-child { color: var(--color-muted); font-size: 12px; }
-.android-dev-panel .android-pop-note { margin-top: 6px; }
+/* Floating controls sit below the frame, with space reserved for the dock. */
+#android[data-phase="phone"] #android-column > .android-legal { display: none; }
+#android[data-phase="phone"] #android-column { overflow: visible; }
+#android[data-phase="phone"] .android-cc { padding: 10px 0 4px; }
+#android[data-phase="phone"] #android-row {
+	--key: clamp(26px, calc((100vw - 65px) / 10), 44px);
+	display: flex; align-items: center; flex-wrap: nowrap; gap: clamp(0px, 1vw - 3px, 5px);
+	padding: 6px; border-radius: 24px; border: 1px solid #ffffff26;
+	background: linear-gradient(150deg,#24314a,#101725); color: #f5f8ff;
+	box-shadow: inset 0 1px #ffffff0f, 0 5px 16px -6px #101e3b80;
+}
+#android-row .dev-apps { display: flex; gap: inherit; }
+#android #android-row button:not(.dock-error) {
+	display: grid; place-items: center; padding: 0; margin: 0; width: var(--key); min-width: 0;
+	height: 44px; border: 0; border-radius: 15px; box-shadow: none; background: transparent; color: inherit;
+}
+#android #android-row button:enabled { cursor: pointer; }
+#android #android-row button:disabled { opacity: .55; }
+#android #android-row button:enabled:is(:hover,:focus-visible),
+#android #android-row #settings[aria-expanded="true"] { background: #ffffff1c; }
+#android #android-row button:focus-visible { outline: 2px solid #8fc6ff; outline-offset: -2px; }
+#android #android-row #row-off { color: #ff9e9a; background: #ff746313; }
+#android #android-row #row-off:enabled:hover { background: #fe655842; }
+#android-row button svg { width: 20px; height: 20px; }
+#android-row .dev-apps img { width: min(33px, var(--key) - 5px); height: auto; aspect-ratio: 1; border-radius: 9px; }
+#android #android-row .dev-apps button { position: relative; opacity: 1; }
+#android-row .dev-apps button:disabled::after {
+	content: ""; position: absolute; right: 6%; bottom: 10%; width: 8px; height: 8px;
+	border-radius: 50%; background: #ffc65b; border: 1.5px solid #142036; box-sizing: border-box;
+}
+#android-row .dev-apps button[aria-busy="true"]::after { background: #70c7ff; }
+@media (prefers-reduced-motion: no-preference) {
+	#android-row .dev-apps img { transition: transform .16s ease; }
+	#android-row .dev-apps button:enabled:hover img { transform: translateY(-2px); }
+}
+.dock-divider { width: 1px; height: 25px; margin: 0 4px; background: #ffffff35; }
+.dock-error { position: absolute; bottom: 100%; max-width: min(90vw,390px); background: #532725; color: white; padding: 8px 14px; border-radius: 12px; font-size: 12px; }
+#android #android-settings { gap: 12px; padding: 16px; border: 1px solid var(--color-line); box-shadow: 0 12px 48px #0003; }
+#android-settings > * { flex-shrink: 0; }
+#android-settings .cc-actions-heading { margin: 0; font: 600 14px/1.5 var(--font-sans); }
+#android-settings .dock-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+#android #android-settings .dock-actions .cc-apk-q { display: none; }
+#android #android-row #row-term[aria-expanded="true"] { color: #91c5ff; background: #ffffff15; }
+#android #android-settings .dock-actions .btn { height: 40px; border-radius: 11px; gap: 7px; padding-inline: 6px; }
+#android #android-settings .dock-actions .btn span { display: inline; }
+#android-settings .cc-save > button { flex: 1; }
+#android-settings .cc-brand { gap: 8px; }
+#android-settings .cc-brand img { width: 32px; height: 32px; }
+#android-settings .android-brand { font-size: 24px; }
+#android-settings .cc-state:empty { display: none; }
+@media (min-width: 640px) {
+	#android[data-layout="stack"] #android-settings { width: min(400px, 96vw); bottom: calc(100% + 2px); border-radius: 20px; }
+}
+@media (max-width: 360px) {
+	#android[data-phase="phone"] #android-row { --key: calc((100vw - 48px) / 10); gap: 0; padding: 4px; }
+	.dock-divider { margin-inline: 2px; }
+	#android-row button svg { width: 17px; height: 17px; }
+}
