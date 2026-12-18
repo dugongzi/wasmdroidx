@@ -1,0 +1,494 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Aditya Salunkhe
+// Unit tests for the android page's layout rule (src/android-layout.ts): wide or stacked, and the column width; the
+// running phone never smaller than the page before this layout drew it; android.css drawing with the rule's numbers;
+// the files portal's place, and android.css timing its move with files-flow.ts's MOVE; the settings' Phone card and
+// Internet choices; and the root terminal's sheet and panel (the keyboard, the theme's palettes).
+//
+//   node --test web/test/android-layout.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+	EDGE_PAD_Y, EDGE_ROW_H, GAP, GUTTER, LANDING_PEEK, ROW_H, RUN_GUTTER, RUN_PAD_X, RUN_PAD_Y, STACK_BELOW, STAGE_PAD_Y, chooseLayout, nativeSize, portalPlace, stackedPhoneHeight,
+	stagePadX, widePhoneHeight,
+} from "../src/android-layout.ts";
+import { MOVE } from "../src/files-flow.ts";
+
+const S = { w: 1080, h: 1920 };
+const S2 = { w: 1440, h: 2560 };
+
+test("a roomy landscape window is wide with the widest column", () => {
+	assert.deepEqual(chooseLayout({ w: 1440, h: 900 }, S), { layout: "wide", column: 420 });
+});
+
+test("common laptop windows are wide", () => {
+	assert.equal(chooseLayout({ w: 1280, h: 720 }, S).layout, "wide");
+	assert.equal(chooseLayout({ w: 1366, h: 768 }, S).layout, "wide");
+});
+
+test("a narrow or portrait window stacks", () => {
+	assert.deepEqual(chooseLayout({ w: 901, h: 800 }, S), { layout: "stack", column: 0 });
+	assert.equal(chooseLayout({ w: 800, h: 1200 }, S).layout, "stack");
+});
+
+test("the 1440x2560 screen gets the same layouts", () => {
+	for (const win of [{ w: 1440, h: 900 }, { w: 1280, h: 720 }, { w: 1366, h: 768 }, { w: 901, h: 800 }, { w: 800, h: 1200 }]) {
+		assert.equal(chooseLayout(win, S2).layout, chooseLayout(win, S).layout, JSON.stringify(win));
+	}
+});
+
+test("the chosen column is the widest that keeps the phone as large as stacked", () => {
+	for (let w = 640; w <= 2000; w += 10) {
+		for (let h = 500; h <= 1200; h += 50) {
+			const win = { w, h };
+			const stacked = stackedPhoneHeight(win, S);
+			const { layout, column } = chooseLayout(win, S);
+			const at = JSON.stringify(win);
+			if (layout === "wide") {
+				assert.ok(column >= 340 && column <= 420, at);
+				assert.ok(widePhoneHeight(win, S, column) >= stacked, at);
+				if (column < 420) assert.ok(widePhoneHeight(win, S, column + 1) < stacked, at);
+			} else {
+				assert.equal(column, 0, at);
+				assert.ok(widePhoneHeight(win, S, 340) < stacked, at);
+			}
+		}
+	}
+});
+
+test("nativeSize: a screen's native size in CSS px is its device pixels over the device pixel ratio", () => {
+	assert.deepEqual(nativeSize({ w: 1080, h: 1920 }, 2), { w: 540, h: 960 });
+	assert.deepEqual(nativeSize({ w: 1440, h: 2560 }, 1), { w: 1440, h: 2560 });
+	assert.deepEqual(nativeSize({ w: 1080, h: 1920 }, 1.5), { w: 720, h: 1280 });
+	for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, undefined]) assert.deepEqual(nativeSize({ w: 1080, h: 1920 }, bad), { w: 1080, h: 1920 }, `ratio ${bad}`);
+});
+
+test("on a tall 2x window the native cap lets the column beside the phone (the stacked phone is no larger)", () => {
+	const win = { w: 1200, h: 1400 };
+	assert.equal(chooseLayout(win, S).layout, "stack", "in device px the stacked phone looks larger");
+	assert.deepEqual(chooseLayout(win, nativeSize(S, 2)), { layout: "wide", column: 420 });
+});
+
+test("below 640 px the page always stacks", () => {
+	for (let w = 320; w < 640; w += 7) {
+		for (let h = 300; h <= 2000; h += 50) assert.deepEqual(chooseLayout({ w, h }, S), { layout: "stack", column: 0 }, JSON.stringify({ w, h }));
+	}
+});
+
+// The running phone of the v6 page before the stage: at most the window's height less 84.5 px (24 px above it, the
+// button row under it; measured in Chrome, 2026-12-09), and the window's width less 32 px (the window's width below
+// 640 px, edge to edge).
+const TODAY_OVERHEAD = 84.5;
+const today = (win: { w: number; h: number }, screen: { w: number; h: number }) =>
+	Math.min(screen.h, win.h - TODAY_OVERHEAD, ((win.w < STACK_BELOW ? win.w : win.w - 32) * screen.h) / screen.w);
+const chosenHeight = (win: { w: number; h: number }, screen: { w: number; h: number }) => {
+	const { layout, column } = chooseLayout(win, screen);
+	return layout === "wide" ? widePhoneHeight(win, screen, column) : stackedPhoneHeight(win, screen);
+};
+
+test("not smaller than today: the chosen layout's running phone is at least what the page before it drew", () => {
+	for (const screen of [S, S2, nativeSize(S, 2), nativeSize(S2, 2)]) {
+		for (let w = 320; w <= 2400; w += 10) {
+			for (let h = 400; h <= 1500; h += 10) {
+				const win = { w, h };
+				assert.ok(chosenHeight(win, screen) >= today(win, screen) - 1e-9, `${JSON.stringify(win)} ${JSON.stringify(screen)}`);
+			}
+		}
+	}
+});
+
+test("the five windows of the plan draw the measured old sizes or more", () => {
+	// [window, layout, old #fb height] (Task 6's old running page).
+	const rows: Array<[number, number, "wide" | "stack", number]> = [[1440, 900, "wide", 815.5], [1280, 720, "wide", 635.5], [1366, 768, "wide", 683.5], [901, 800, "stack", 715.5], [390, 844, "stack", 693.3]];
+	for (const [w, h, layout, old] of rows) {
+		assert.equal(chooseLayout({ w, h }, S).layout, layout, `${w}x${h}`);
+		assert.ok(chosenHeight({ w, h }, S) >= old, `${w}x${h}: ${chosenHeight({ w, h }, S)} < ${old}`);
+	}
+});
+
+// android.css as text: the declarations of the first rule with exactly the selector `sel` at or after `from`.
+const css = readFileSync(new URL("../src/android.css", import.meta.url), "utf8");
+function decls(sel: string, from = 0): Record<string, string> {
+	const i = css.indexOf(`\n${sel} {`, from), j = css.indexOf(`\t${sel} {`, from);
+	const at = [i, j].filter((k) => k >= 0).sort((a, b) => a - b)[0];
+	assert.ok(at !== undefined, `android.css has no rule ${sel}`);
+	const body = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+	return Object.fromEntries(body.split(";").map((d) => d.trim()).filter(Boolean).map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]));
+}
+
+test("android.css draws with the rule's numbers", () => {
+	const page = decls("#android");
+	assert.equal(page["--gutter"], `${GUTTER}px`);
+	assert.equal(page["--gap"], `${GAP}px`);
+	assert.equal(page["--stage-py"], `${STAGE_PAD_Y}px`);
+	assert.equal(page["--stage-px"], "clamp(40px, 5vw, 88px)");
+	assert.deepEqual([stagePadX(0), stagePadX(1000), stagePadX(1e5)], [40, 50, 88]);
+	// A stacked page before Start: the stage leaves LANDING_PEEK of the window for the brand row and the headline.
+	assert.match(decls('#android[data-layout="stack"]')["grid-template-rows"] ?? "", new RegExp(`^auto calc\\(100% - ${LANDING_PEEK}px\\) auto$`));
+	const running = decls('#android[data-layout="stack"][data-phase="phone"]');
+	assert.equal(running["--gutter"], `${RUN_GUTTER}px`);
+	assert.equal(running["--stage-py"], `${RUN_PAD_Y}px`);
+	assert.equal(running["--stage-px"], `${RUN_PAD_X}px`);
+	// The slim row: its padding and one line of .btn-sm (24.5 px, measured), rounded down.
+	const row = decls('#android[data-layout="stack"] .android-cc');
+	assert.equal(row["padding-top"], "12px");
+	assert.equal(ROW_H, Math.floor(12 + 24.5));
+	const narrow = css.lastIndexOf(`@media (max-width: ${STACK_BELOW - 0.02}px)`);
+	assert.ok(narrow > 0, "the 640 px block");
+	const edge = decls('#android[data-layout="stack"][data-phase="phone"]', narrow);
+	assert.equal(edge["--gutter"], "0px", "below 640 px the running phone is edge to edge");
+	assert.equal(edge["--stage-px"], "0px");
+	assert.equal(edge["--stage-py"], `${EDGE_PAD_Y}px`);
+	assert.equal(decls('#android[data-layout="stack"][data-phase="phone"] .android-frame', narrow)["--bezel"], "0px");
+	assert.equal(decls('#android[data-layout="stack"][data-phase="phone"] .android-cc', narrow).padding, "6px 8px 10px");
+	assert.equal(EDGE_ROW_H, Math.floor(6 + 24.5 + 10));
+});
+
+test("the state dot: at the stage's corner, but at the slim row's left end while a narrow phone runs edge to edge", () => {
+	assert.equal(decls(".stage-dot-corner").position, "absolute");
+	assert.equal(decls(".stage-dot-row").display, "none", "the row's dot shows only on a narrow running page");
+	const narrow = css.lastIndexOf(`@media (max-width: ${STACK_BELOW - 0.02}px)`);
+	assert.equal(decls('#android[data-layout="stack"][data-phase="phone"] .stage-dot-corner', narrow).display, "none", "the disc stays off the screen");
+	assert.equal(decls('#android[data-layout="stack"][data-phase="phone"] .stage-dot-row', narrow).display, "grid");
+	// No taller than one line of .btn-sm, so the row keeps EDGE_ROW_H.
+	assert.ok(Number.parseFloat(decls(".stage-dot-row").height ?? "") <= 24.5);
+	const source = (name: string) => readFileSync(new URL(`../src/components/android/${name}`, import.meta.url), "utf8");
+	assert.match(source("PhoneRow.tsx"), /<nav id="android-row"[^>]*>\s*<StageDot where="row" \/>/, "the row's first item");
+	assert.match(source("Phone.tsx"), /<StageDot where="corner" \/>/);
+});
+
+test("the bezel: dark in the light theme, a thinner soft silver in the dark theme, none in full screen", () => {
+	assert.equal(decls(".android-frame").background, "#161616");
+	const dark = decls(':root[data-theme="dark"] .android-frame');
+	assert.equal(dark["--bezel"], "4px");
+	assert.match(dark.background ?? "", /^linear-gradient\(145deg, #c3c8ce 0%/);
+	// Full screen's rule has two ids, so it wins over the dark theme's.
+	assert.equal(decls("#android #left:fullscreen .android-frame").background, "none");
+});
+
+test("the landing starts at the top when a card shows above it (wide)", () => {
+	assert.equal(decls('#android[data-layout="wide"] .android-col-landing:has(> .android-welcome)')["margin-top"], "0");
+	assert.equal(decls('#android[data-layout="wide"] :is(.android-col-landing, .android-col-panel)')["margin-block"], "auto");
+});
+
+test("the legal footer: in the column's flow, but under the column and out of the flow on a stacked page while the phone runs", () => {
+	// The running stage keeps what the slim row alone leaves (ROW_H, EDGE_ROW_H); the page scrolls down to the footer.
+	assert.equal(decls('#android[data-layout="stack"][data-phase="phone"] #android-column').position, "relative");
+	const hung = decls('#android[data-layout="stack"][data-phase="phone"] .android-legal');
+	assert.equal(hung.position, "absolute");
+	assert.equal(hung.top, "100%");
+	assert.equal(decls(".android-legal").position, undefined, "in the flow everywhere else");
+	// The landing words' edges: none on a wide page, 8 px below 640 px.
+	assert.equal(decls(".android-legal")["padding-bottom"], "12px");
+	assert.equal(decls(".android-legal").padding, undefined);
+	const narrow = css.lastIndexOf(`@media (max-width: ${STACK_BELOW - 0.02}px)`);
+	assert.equal(decls('#android[data-layout="stack"] :is(.android-col-landing, .android-notes, .android-legal)', narrow)["padding-inline"], "8px");
+});
+
+test("Get files scrolls the wide column to its top before its panel covers it, as Terminal does", () => {
+	const row = readFileSync(new URL("../src/components/android/PhoneRow.tsx", import.meta.url), "utf8");
+	assert.match(row, /const toggleFiles = \(\) => \{\n\tconst s = androidUi\.get\(\);\n\tif \(!s\.filesOpen && s\.layout === "wide"\) document\.getElementById\("android-column"\)\?\.scrollTo\(0, 0\);\n\tuiFiles/);
+	assert.match(row, /if \(layout === "wide"\) document\.getElementById\("android-column"\)\?\.scrollTo\(0, 0\);\n\tflushSync/);
+});
+
+test("portalPlace: full size with its label in a wide room; smaller, then at the screen's edge; always at the edge when stacked", () => {
+	assert.deepEqual(portalPlace(237, "wide"), { size: 104, edge: false, label: true });
+	assert.deepEqual(portalPlace(100, "wide"), { size: 76, edge: false, label: false });
+	assert.deepEqual(portalPlace(70, "wide"), { size: 104, edge: true, label: false });
+	assert.deepEqual(portalPlace(500, "stack"), { size: 104, edge: true, label: false });
+	// The bounds: the label from 120 px, the edge under 80 px, full size from 128 px.
+	assert.deepEqual(portalPlace(120, "wide"), { size: 96, edge: false, label: true });
+	assert.deepEqual(portalPlace(119.5, "wide"), { size: 95.5, edge: false, label: false });
+	assert.deepEqual(portalPlace(80, "wide"), { size: 56, edge: false, label: false });
+	assert.deepEqual(portalPlace(79.9, "wide"), { size: 104, edge: true, label: false });
+	assert.deepEqual(portalPlace(128, "wide"), { size: 104, edge: false, label: true });
+});
+
+test("android.css times the move with MOVE's numbers", () => {
+	const page = decls("#android");
+	const times: Array<[string, number]> = [
+		["--files-open", MOVE.openMs], ["--files-suck", MOVE.suckMs], ["--files-beam", MOVE.beamMs], ["--files-close", MOVE.closeMs],
+		["--files-hud-open", MOVE.hudOpenMs], ["--files-hud-end", MOVE.hudEndMs], ["--files-fly", MOVE.flyMs], ["--files-fade", MOVE.fadeMs],
+	];
+	for (const [name, ms] of times) assert.equal(page[name], `${ms}ms`, name);
+	// Every step's animation takes its time from those variables; only the endless loops (the spin, the pulse, the
+	// blink of TAP TO OPEN) have their own.
+	const files = [...css.matchAll(/([^{}]*\.files-[^{}]*)\{([^{}]*)\}/g)];
+	assert.ok(files.length > 10, "the .files-* rules");
+	for (const [, sel, body] of files) {
+		for (const m of body!.matchAll(/(?:^|;)\s*animation:\s*([^;]+)/g)) {
+			const a = m[1]!.trim();
+			if (a === "none" || /\binfinite\b/.test(a)) continue;
+			assert.match(a, /var\(--files-(open|suck|beam|close|hud-open|hud-end|fly|fade)\)/, `${sel!.trim()}: ${a}`);
+		}
+	}
+});
+
+test("android.css: the files tiles sit after Install APK in the wide grid; each layout hides the other's buttons", () => {
+	assert.match(decls('#android[data-layout="wide"] .android-cc')["grid-template-areas"] ?? "", /"apk addfiles" "getfiles full" "look restart"/);
+	assert.equal(decls('#android[data-layout="wide"] #row-addfiles')["grid-area"], "addfiles");
+	assert.equal(decls('#android[data-layout="wide"] #row-getfiles')["grid-area"], "getfiles");
+	assert.match(css, /#android\[data-layout="stack"\] :is\(#row-addfiles, #row-getfiles\) \{ display: none; \}/);
+	assert.match(css, /#android\[data-layout="wide"\] :is\([^)]*#row-files[^)]*\)/);
+	assert.match(css, /\.android-cc\[data-ended\] :is\([^)]*#row-addfiles, #row-getfiles, #row-files/);
+	// The Get files panel covers the column, opaque, with its own scroll.
+	const panel = decls("#files-panel");
+	assert.equal(panel.position, "absolute");
+	assert.equal(panel["overflow-y"], "auto");
+});
+
+test("android.css: under reduced motion the portal and the HUD fade, with no move; id rules with !important outrank style.css's global `animation: none !important`", () => {
+	const page = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+	assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after, ::backdrop \{ animation: none !important;/);
+	const at = css.indexOf("@media (prefers-reduced-motion: reduce) {\n", css.indexOf("@keyframes files-fade-out"));
+	assert.ok(at > 0, "the files portal's reduced-motion block");
+	const fade = "files-fade var(--files-fade) both !important", fadeOut = "files-fade-out var(--files-fade) both !important";
+	assert.equal(decls("#files-portal", at).animation, fade);
+	assert.equal(decls('#files-portal[data-step="close"]', at).animation, fadeOut);
+	assert.equal(decls("#files-hud, #files-hud-stage", at).animation, fade);
+	assert.equal(decls('#files-hud[data-step="end"], #files-hud-stage[data-step="end"]', at).animation, fadeOut);
+	assert.equal(decls(".files-card, .files-beam, .files-bolt, .files-land, .files-ripple, .files-fly", at).display, "none");
+});
+
+test("android.css: on a stacked page a Save's move plays over the Files sheet, and its portal lets taps through to the sheet", () => {
+	assert.equal(decls('#android[data-layout="stack"] :is(#android-settings, #files-sheet)')["z-index"], "var(--z-menu)");
+	assert.equal(decls('#android[data-layout="stack"] .files-move:has(> #files-portal[data-kind="out"])')["z-index"], "calc(var(--z-menu) + 1)");
+	assert.equal(decls('#android[data-layout="stack"] #files-portal[data-kind="out"]')["pointer-events"], "none");
+	// The move and the sheet share #android's stacking context: the stage makes none (container-type applies no layout
+	// containment), so the move's z-index is compared with the sheet's.
+	const stage = decls("#left");
+	assert.match(stage["container-type"] ?? "", /^(size|inline-size)$/);
+	for (const p of ["z-index", "isolation", "transform", "translate", "scale", "rotate", "filter", "opacity", "contain", "will-change", "backdrop-filter", "mix-blend-mode"]) {
+		assert.equal(stage[p], undefined, `#left ${p}`);
+		assert.equal(decls(".files-move")[p], undefined, `.files-move ${p}`);
+	}
+});
+
+test("the settings are one item of the wide grid: the Phone card's rows, then Internet's choices as tiles", () => {
+	const row = readFileSync(new URL("../src/components/android/RelayRow.tsx", import.meta.url), "utf8");
+	assert.match(row, /<div className="cc-relay">/);
+	assert.match(decls('#android[data-layout="wide"] .android-cc')["grid-template-areas"] ?? "", /"rule2 rule2" "settings settings" "rule3 rule3"/);
+	assert.equal(decls('#android[data-layout="wide"] .cc-settings')["grid-area"], "settings");
+	// A card row: the label at the start, the control at the end, 12 px between them at least; a hairline between rows.
+	const cardRow = decls(".cc-card-row");
+	assert.equal(cardRow.display, "flex");
+	assert.equal(cardRow["justify-content"], "space-between");
+	assert.equal(cardRow.gap, "12px");
+	assert.equal(decls(".cc-card-row + .cc-card-row")["border-top"], "1px solid var(--color-line)");
+	// A tile: its name shrinks before its tag; the address field shrinks so Use stays in a 340 px sheet.
+	assert.equal(decls(".cc-choice")["grid-template-columns"], "minmax(0, 1fr) auto");
+	assert.equal(decls(".cc-choice-more")["grid-template-columns"], "minmax(0, 1fr) auto");
+	// A press anywhere on a tile is its radio's (stretched over the tile), Set up and the field above it.
+	assert.equal(decls(".cc-choice").position, "relative");
+	assert.equal(decls(".cc-choice-radio::after").position, "absolute");
+	assert.equal(decls(".cc-choice-radio::after").inset, "0");
+	assert.equal(decls(".cc-choice-setup .btn")["z-index"], "1");
+	assert.equal(decls(".cc-choice-more")["z-index"], "1");
+	// The pending banner in the warning tint, in both themes' tokens.
+	const banner = decls(".cc-relay-banner");
+	assert.match(banner.border ?? "", /var\(--color-warn\)/);
+	assert.match(banner.background ?? "", /var\(--color-warn\)/);
+});
+
+test("the Terminal tile is its own row under the tiles, and the column holds the overlay", () => {
+	// Under the last tile row (the files tiles sit between Install APK and Full screen).
+	assert.match(css, /"look restart" "term term" "nostore nostore"/);
+	assert.match(css, /#android\[data-layout="wide"\] #row-term \{[^}]*grid-area: term/);
+	assert.match(css, /#android\[data-layout="wide"\] #android-column \{[^}]*position: relative/);
+	assert.match(css, /\.android-cc\[data-ended\] :is\([^)]*#row-term/);
+	// While the panel shows, the column does not scroll: the overlay (inset 0) stays on the column's box.
+	assert.match(css, /#android-column:has\(#term-panel:not\(\[data-hidden\]\)\) \{[^}]*overflow: hidden/);
+	assert.equal(decls('#android[data-layout="wide"] #row-term')["margin-top"], "8px");
+});
+
+test("below 640 px the Terminal tile shows its icon only, so the slim row keeps its two lines at 390 px (F4)", () => {
+	const narrow = css.lastIndexOf(`@media (max-width: ${STACK_BELOW - 0.02}px)`);
+	assert.equal(decls('#android[data-layout="stack"] #row-term .cc-term-name', narrow).display, "none");
+	assert.ok(!css.slice(0, narrow).includes("#row-term .cc-term-name"), "the name hides only below 640 px");
+	const row = readFileSync(new URL("../src/components/android/PhoneRow.tsx", import.meta.url), "utf8");
+	assert.match(row, /id="row-term"[^>]*aria-label=\{TERM_LABEL\}/);
+	assert.match(row, /<PromptIcon size=\{16\} \/><span className="cc-term-name">\{TERM_LABEL\}<\/span><\/button>/);
+});
+
+test("below 640 px Files and Theme show their icons only too, so the phone-width row keeps two lines at 390 px (I7)", () => {
+	const narrow = css.lastIndexOf(`@media (max-width: ${STACK_BELOW - 0.02}px)`);
+	for (const [id, name] of [["row-files", "cc-files-name"], ["row-look", "cc-look-name"]]) {
+		assert.equal(decls(`#android[data-layout="stack"] #${id} .${name}`, narrow).display, "none", id);
+		assert.ok(!css.slice(0, narrow).includes(`#${id} .${name}`), `${id}'s name hides only below 640 px`);
+	}
+	const row = readFileSync(new URL("../src/components/android/PhoneRow.tsx", import.meta.url), "utf8");
+	assert.match(row, /id="row-files"[^>]*aria-label=\{FILES_LABEL\}/);
+	assert.match(row, /<PortalIcon size=\{16\} \/><span className="cc-files-name">\{FILES_LABEL\}<\/span><\/button>/);
+	assert.match(row, /id="row-look"[^>]*aria-label=\{THEME_LABEL\}/);
+	assert.match(row, /<SunIcon size=\{16\} \/>\}<span className="cc-look-name">\{THEME_LABEL\}<\/span><\/button>/);
+});
+
+test("the console sheet sits on the keyboard and never zooms the page (Review Focus 4)", () => {
+	assert.match(css, /#term-sheet \{[^}]*position: fixed;[^}]*bottom: var\(--kb-inset, 0px\)/s);
+	assert.match(css, /max-height: min\(70dvh, calc\(var\(--vvh, 100dvh\) - 16px\)\)/);
+	assert.match(css, /@media \(pointer: coarse\) \{[^}]*#term-input \{[^}]*font-size: 16px/s);
+	// Mobile-first: the centred variant is under 640 px and up, and the last 639.98 px block is untouched by the sheet.
+	assert.match(css, /@media \(min-width: 640px\) \{[^}]*#term-sheet \{[^}]*left: 50%;[^}]*translate: -50% 0;[^}]*width: min\(560px, 100vw\)/s);
+	// The bottom padding clears the home bar only while no keyboard covers it.
+	assert.match(css, /#term-sheet \{[^}]*padding-bottom: max\(12px, calc\(12px \+ var\(--sb\) - var\(--kb-inset, 0px\)\)\)/s);
+});
+
+test("the terminal follows the page's theme: the dark palette by default, the light one under data-theme light (Review Focus 6)", () => {
+	assert.match(css, /#term-panel \.wterm \{[^}]*--term-bg: #000;[^}]*--term-color-1: #ff6166;/s);
+	assert.match(css, /:root\[data-theme="light"\] #term-panel \.wterm \{[^}]*--term-bg: #ffffff;[^}]*--term-color-1: #de333f;/s);
+	assert.match(css, /#term-panel\[data-hidden\] \{[^}]*visibility: hidden/);
+	// wterm's own box (a padding, a radius, a shadow, no height) reset as style.css does for its terminals, so fit()
+	// measures the panel's box; the palettes are style.css's two, value for value.
+	assert.match(css, /#term-panel \.wterm \{[^}]*width: 100%; height: 100%; padding: 0; border-radius: 0; box-shadow: none;/s);
+	const style = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+	const vars = (src: string, sel: string) => {
+		const at = src.indexOf(`\n${sel} {`);
+		assert.ok(at >= 0, sel);
+		return src.slice(src.indexOf("{", at) + 1, src.indexOf("}", at)).match(/--term-[\w-]+: [^;]+;/g);
+	};
+	assert.deepEqual(vars(css, "#term-panel .wterm")?.filter((d) => d !== "--term-font-family: var(--font-mono);"), vars(style, "#workspace .wterm")?.filter((d) => !d.startsWith("--term-font-family")));
+	assert.deepEqual(vars(css, ':root[data-theme="light"] #term-panel .wterm'), vars(style, ':root[data-term-theme="light"] #workspace .wterm'));
+	// The panel sits on a wide touch device's keyboard; its keys are touch-sized there; iOS never zooms into wterm's input.
+	assert.match(css, /#term-panel \{[^}]*position: absolute;[^}]*bottom: var\(--kb-inset, 0px\)/s);
+	assert.match(css, /\n\.term-key \{[^}]*height: 32px;/);
+	assert.match(css, /@media \(pointer: coarse\) \{\s*\.term-key \{ height: 40px;/);
+	assert.match(css, /@supports \(-webkit-touch-callout: none\) \{ #term-panel textarea \{ font-size: 16px !important; \} \}/);
+});
+
+test("the starfield: a --color-ok fill, its stars still under reduced motion, and a busy Install APK or Save my phone not dimmed", () => {
+	assert.match(decls(".cc-starfill").background ?? "", /var\(--color-ok\)/);
+	const at = css.indexOf("@media (prefers-reduced-motion: reduce) {\n", css.indexOf(".cc-starfill {"));
+	assert.ok(at > 0, "the starfield's reduced-motion block");
+	assert.equal(decls(".cc-star, .cc-star::before, .cc-staredge", at).animation, "none", "the stars stop");
+	const block = css.slice(at, css.indexOf("\n}", at));
+	assert.ok(!/\.cc-starfill[^{]*\{[^}]*(width|display|opacity)/.test(block), "the fill stays");
+	// Over .android-key:disabled's dim and .btn-primary's white or black: one look for both tiles while busy.
+	const busy = decls('#android :is(#row-apk, #row-save)[aria-busy="true"]');
+	assert.equal(busy.opacity, "1");
+	assert.match(busy.background ?? "", /var\(--color-ok\)/);
+	assert.equal(busy.color, "var(--color-fg)");
+	const source = (name: string) => readFileSync(new URL(`../src/components/android/${name}`, import.meta.url), "utf8");
+	assert.match(source("PhoneRow.tsx"), /id="row-apk"[^>]*aria-busy=\{apkBusy \? true : undefined\}/);
+	assert.match(source("SettingsPopover.tsx"), /id="row-save"[^>]*disabled=\{ended\} aria-disabled=\{saving \|\| undefined\} aria-busy=\{saving \|\| undefined\}/);
+});
+
+test("a11y: Save my phone keeps its focus while it saves (aria-disabled, its clicks ignored); the dialog's starfields are progressbars, the stars hidden", () => {
+	const source = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
+	assert.doesNotMatch(source("components/android/SettingsPopover.tsx"), /id="row-save"[^>]*disabled=\{ended \|\| saving\}/, "not disabled while saving");
+	assert.match(source("android.ts"), /\$<HTMLButtonElement>\("row-save"\)\.onclick = \(\) => \{\n\t\tif \(!androidUi\.get\(\)\.saving\) void run\("save"\);\n\t\};/);
+	const star = source("components/android/Starfield.tsx");
+	assert.match(star, /const aria = label === undefined \? \{ "aria-hidden": true \} : barAria\(label, value, done\);/);
+	assert.match(star, /<span className="cc-starfield" \{\.\.\.aria\}/);
+	for (const part of ["cc-starfill", "cc-stars", "cc-staredge"]) assert.match(star, new RegExp(`<span className="${part}" aria-hidden="true"`), part);
+	assert.match(source("components/android/AndroidQuestion.tsx"), /<Starfield value=\{row\.bar\.value\} done=\{row\.bar\.done\} label=\{row\.name\} \/>/);
+	// A busy tile's starfield stays hidden: the tile's words give the share.
+	assert.match(source("components/android/PhoneRow.tsx"), /<Starfield value=\{apkBusy\.progress\} \/>/);
+	assert.match(source("components/android/SettingsPopover.tsx"), /<Starfield value=\{saveProgress\} \/>/);
+	assert.match(source("components/android/StageDot.tsx"), /aria-label=\{dot\.label \?\? dot\.text\} data-help=\{dot\.text\}/);
+});
+
+// The starlight: a component's source, and a word's contrast on style.css's --color-ok (dark, light) under brightness `k`.
+const tsx = (name: string) => readFileSync(new URL(`../src/components/android/${name}`, import.meta.url), "utf8");
+const GREEN = { dark: "#45d483", light: "#107d32" };
+function contrast(a: string, b: string, k = 1): number {
+	const lum = (hex: string) => {
+		const [r, g, b] = [1, 3, 5].map((i) => {
+			const c = Math.min(255, parseInt(hex.slice(i, i + 2), 16) * k) / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+	};
+	const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+	return (hi! + 0.05) / (lo! + 0.05);
+}
+const brightness = (filter: string | undefined) => Number(/^brightness\(([\d.]+)\)/.exec(filter ?? "")?.[1]);
+
+test("starlight: the Start disc is a starfield", () => {
+	const style = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+	for (const g of Object.values(GREEN)) assert.ok(style.includes(`--color-ok: ${g};`), g);
+	const disc = decls('.android-ring[data-tone="ok"]');
+	assert.match(disc.background ?? "", /^radial-gradient\(circle at 50% 44%, var\(--color-ok\) 0 46%, /, "full green where the word sits");
+	assert.equal(disc.overflow, "hidden");
+	assert.match(disc.animation ?? "", /^android-disc-glow [\d.]+s ease-in-out infinite$/);
+	// The word as today: 10:1 on the dark look's green, 5.3:1 on the light look's, 4.5:1 or more under its hover.
+	assert.equal(disc.color, "#04130a");
+	assert.equal(decls(':root[data-theme="light"] .android-ring[data-tone="ok"]').color, "#fff");
+	const hover = brightness(decls('.android-ring[data-tone="ok"]:hover').filter);
+	const lightHover = brightness(decls(':root[data-theme="light"] .android-ring[data-tone="ok"]:hover').filter);
+	assert.deepEqual([hover, lightHover], [1.1, 1.06]);
+	assert.ok(contrast(GREEN.dark, "#04130a") >= 9.9 && contrast(GREEN.dark, "#04130a", hover) >= 9.9);
+	assert.ok(contrast(GREEN.light, "#ffffff") >= 5.2);
+	assert.ok(contrast(GREEN.light, "#ffffff", lightHover) >= 4.5);
+	// The stars: decoration under the word, still on a disabled Start, whose glow stops too.
+	assert.equal(decls(".cc-sky")["pointer-events"], "none");
+	assert.equal(decls(".android-ring > span")["z-index"], "1");
+	assert.equal(decls('.android-ring[data-tone="ok"]:disabled').animation, "none");
+	assert.equal(decls(":disabled > .cc-sky .cc-star, :disabled > .cc-sky .cc-star::before").animation, "none");
+	assert.match(tsx("Starfield.tsx"), /<i className="cc-sky" data-sky=\{sky\} aria-hidden="true">/);
+	assert.match(tsx("Circle.tsx"),
+		/<button id="start" type="button" className="android-ring" data-tone="ok" style=\{style\} disabled=\{loading \|\| receiving\}><StarSky sky="disc" \/><span>\{title\}<\/span><\/button>/);
+});
+
+test("starlight: Continue my phone is a starfield button", () => {
+	const btn = decls("#continue-saved");
+	assert.match(btn.background ?? "", /^linear-gradient\(180deg, var\(--color-ok\) 0 45%, /);
+	assert.equal(btn.overflow, "hidden");
+	// Dark words on the dark look's green, white on the light look's; the hovers keep them readable.
+	assert.equal(btn.color, "#04130a");
+	assert.equal(decls(':root[data-theme="light"] #continue-saved').color, "#fff");
+	assert.equal(brightness(decls("#continue-saved:hover").filter), 1.08);
+	const lightHover = brightness(decls(':root[data-theme="light"] #continue-saved:hover').filter);
+	assert.ok(contrast(GREEN.light, "#ffffff", lightHover) >= 4.5);
+	assert.equal(decls("#continue-saved > span")["z-index"], "1");
+	// Disabled until the circle's Start: .btn:disabled's dim (style.css) applies, the stars stand still.
+	assert.equal(btn.opacity, undefined);
+	assert.equal(decls(":disabled > .cc-sky .cc-star, :disabled > .cc-sky .cc-star::before").animation, "none");
+	assert.match(tsx("SaveCards.tsx"),
+		/<button id="continue-saved" type="button" className="btn btn-sm btn-primary" disabled=\{!ready\}><StarSky sky="button" \/><span>\{CONTINUE_LABEL\}<\/span><\/button>/);
+});
+
+test("starlight: the loading ring's arc is a starfield and its turning arc has a tail", () => {
+	assert.equal(decls(".android-ring").background, "#1f2933", "the track; StarArc draws the arc");
+	assert.equal(decls(".cc-ring-arc").background, "conic-gradient(color-mix(in srgb, var(--color-ok) 40%, #1f2933) 0, var(--color-ok) calc(var(--p) * 1%), transparent 0)");
+	assert.equal(decls(".cc-ring-band").mask, "radial-gradient(circle closest-side, transparent 83.6%, #000 84.4%)", "the ring's band (inset 8%)");
+	assert.equal(decls(".cc-ring-lit").mask, "conic-gradient(#000 calc(var(--p) * 1%), transparent 0)", "the stars kept to the arc");
+	assert.equal(decls(".cc-ring-edge").rotate, "calc(var(--p) * 3.6deg)", "the glowing edge leads");
+	assert.match(decls(".cc-ring .cc-sky").animation ?? "", /^android-turn 40s linear infinite$/, "the stars drift along the arc");
+	// Turning: a 30% arc with a fading tail turns; the ring and its words no longer turn.
+	const turn = decls(".android-ring[data-spin] > .cc-ring");
+	assert.equal(turn["--p"], "30");
+	assert.match(turn.animation ?? "", /^android-turn [\d.]+s linear infinite$/);
+	assert.match(decls(".android-ring[data-spin] .cc-ring-arc").background ?? "", /^conic-gradient\(transparent 0, /);
+	assert.match(decls(".android-ring[data-spin] .cc-ring-lit").mask ?? "", /^conic-gradient\(transparent 0, #000 12%, /);
+	assert.ok(!/\n\.android-ring\[data-spin\](?: > span)? \{/.test(css), "no turning ring or counter-turning words");
+	const circle = tsx("Circle.tsx");
+	assert.match(circle, /\{!resting && <StarArc \/>\}/);
+	assert.match(circle, /<i className="cc-ring" aria-hidden="true">/);
+	assert.match(circle, /<i className="cc-ring-band"><i className="cc-ring-lit"><StarSky sky="ring" \/><\/i><\/i>/);
+});
+
+test("starlight: reduced motion stops the stars, keeps the fills and lets the turning ring breathe", () => {
+	const at = css.indexOf("@media (prefers-reduced-motion: reduce) {\n", css.indexOf(".cc-ring-arc {"));
+	assert.ok(at > 0, "the circle's reduced-motion block");
+	assert.equal(decls('.android-ring[data-tone="ok"], .cc-ring .cc-sky, .cc-ring-edge::before', at).animation, "none");
+	// Every star stops by the starfield's rule.
+	const stars = css.indexOf("@media (prefers-reduced-motion: reduce) {\n", css.indexOf(".cc-starfill {"));
+	assert.equal(decls(".cc-star, .cc-star::before, .cc-staredge", stars).animation, "none");
+	const block = css.slice(at, css.indexOf("\n}", at));
+	assert.ok(!/\b(background|mask|display|opacity|filter|--p)\s*:/.test(block), "the fills stay");
+	// style.css stops every animation with !important; the breathing outranks it with its own and a class.
+	const style = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+	assert.match(style, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after, ::backdrop \{ animation: none !important;/);
+	assert.equal(decls(".android-ring[data-spin] > .cc-ring", at).animation, "cc-ring-breathe 2.6s ease-in-out infinite !important");
+	assert.match(css, /\n@keyframes cc-ring-breathe \{ 50% \{ opacity: \.4; \} \}/);
+});
+
+test("starlight: the resting ring stays plain grey", () => {
+	assert.equal(decls('.android-ring[data-tone="off"]').background, "#3a424c");
+	assert.deepEqual([...css.matchAll(/^[^{}\n]*\[data-tone="off"\][^{}\n]*\{/gm)].map((m) => m[0]), ['.android-ring[data-tone="off"] {']);
+	const circle = tsx("Circle.tsx");
+	assert.match(circle, /const resting = !shared && c\.kind === "resting";/);
+	assert.match(circle, /data-tone=\{resting \? "off" : undefined\}/);
+	assert.match(circle, /\{!resting && <StarArc \/>\}/);
+});

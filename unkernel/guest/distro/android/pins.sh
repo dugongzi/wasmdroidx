@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Aditya Salunkhe
+# The pins every android release shares (release.sh sources them first): the
+# preinstalled apps and microG. Each release's image pins: versions/R/version.sh.
+
+# The preinstalled apps: F-Droid's builds as $ANDROID_APPS_URL/FILE serves
+# them, each "FILE SHA256" (sources linked from f-droid.org/packages/PACKAGE).
+# F-Droid keeps an app's newest versions in its repo and moves older ones to
+# its archive, $ANDROID_APPS_ARCHIVE_URL/FILE, where the build then gets it.
+# Calculator, Notes and File Manager (Fossify) and Etar: GPL-3.0 or later,
+# as F-Droid signed them. Fennec F-Droid 160.0.1 (MPL-2.0): the default
+# browser, its native libraries extracted into the image and its APK changed and signed again (apk-edits).
+# Aurora Store 77 (GPL-3.0 or later), as F-Droid signed it.
+ANDROID_APPS_URL="https://f-droid.org/repo"
+ANDROID_APPS_ARCHIVE_URL="https://f-droid.org/archive"
+ANDROID_APPS=(
+	"org.fossify.math_10.apk 7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed"
+	"org.fossify.notes_13.apk 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced"
+	"org.fossify.filemanager_16.apk 6e4656b8947966a2853681691bb0005e802ee89983fb141ec0f7186497dcd5f4"
+	"ws.xsoh.etar_57.apk dae01d93c8920aa63845868db2190bcc4aa6ff8410b1289de1ce27b1bb89c599"
+	"org.mozilla.fennec_fdroid_1600120.apk 657e5cdc11fae8e14676a4f96c82f665bac792f6f989e2838700e7356656e0d8"
+	"com.aurora.store_77.apk 925f1ab362c0dab909df1329599fdcbe7b8f1191b07da4f5b270091416296c1d"
+)
+# The apps whose native libraries the build extracts into
+# product/app/PACKAGE/lib/arm64 (their nativeLibraryDir): those compressed in
+# the APK, which a system app never extracts itself.
+ANDROID_APPS_LIBS=(org.mozilla.fennec_fdroid)
+
+# The privileged apps, "FILE SHA256 URL": microG 0.3.18.252432 (Apache-2.0),
+# GmsCore and its Companion (the Play Store stand-in), the release builds of
+# github.com/microg/GmsCore. Each goes into /product/priv-app/PACKAGE and is
+# never signed again: the signature spoofing checks microG's own
+# certificate. The Companion goes in as it is; GmsCore loses its x86, x86_64
+# and 32-bit ARM libraries, its own signing block kept (apk-edits' keep
+# line). PACKAGE is the file name before its "-".
+ANDROID_PRIV_APPS_URL="https://github.com/microg/GmsCore/releases/download/v0.3.18.252432"
+ANDROID_PRIV_APPS=(
+	"com.google.android.gms-252432036.apk 1094fa60ace2367ac52bd08d1bd4f33fa8144ba930e355121b28234b8ebbf382 $ANDROID_PRIV_APPS_URL/com.google.android.gms-252432036.apk"
+	"com.android.vending-84022636.apk 3f1bde2f72bca746fbb53b61a32c2a85fcb026f886ee96d6fe9a05de9a6c6d5b $ANDROID_PRIV_APPS_URL/com.android.vending-84022636.apk"
+)
+# The privileged apps whose compressed native libraries are extracted too
+# (into product/priv-app/PACKAGE/lib/arm64).
+ANDROID_PRIV_APPS_LIBS=(com.google.android.gms)

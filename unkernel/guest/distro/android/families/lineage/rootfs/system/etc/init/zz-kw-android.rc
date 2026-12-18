@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Aditya Salunkhe
+# The android image on unkernel's kernel (SELinux policy loaded,
+# permissive): the boot's progress on the kernel log (unkwatch), the kw
+# layer's exec service (kwbox tty serve) from post-fs-data on, the setup
+# that LineageSetupWizard would do and a fresh data disk's first look from
+# post-fs-data on (provision.sh), the preinstalled apps' app-ops
+# (kw-apps.sh) once the boot completed, the looks that follow the night mode
+# (look.sh, started by provision.sh), and what the image needs with no
+# first-stage mount: no fstab entry for /data (kw-init binds it), so
+# "nonencrypted" is triggered here; the patched netbpfload bound over the
+# tethering APEX's (tools/patch-bins.py).
+
+service unkwatch /system/bin/sh /usr/lib/kw-android/watch.sh
+    seclabel u:r:shell:s0
+    user root
+    group root log readproc shell
+    oneshot
+    disabled
+
+# LineageSetupWizard is left out of the image: its "setup done" settings and a fresh data disk's first look, as soon
+# as the services they need answer, then what needs the boot completed.
+service kwprovision /system/bin/sh /usr/lib/kw-android/provision.sh
+    seclabel u:r:shell:s0
+    user root
+    group root shell
+    oneshot
+    disabled
+
+# The light and dark looks, which follow the night mode (/usr/lib/kw-android/look.sh); provision.sh starts it once
+# the boot completed.
+service kwlook /system/bin/sh /usr/lib/kw-android/look.sh
+    seclabel u:r:shell:s0
+    user root
+    group root shell
+    disabled
+
+# The looks' wallpapers, set through the wallpaper service, which takes the "android" package only from uid 1000
+# (kw-wallpaper.dex, guest/distro/android/src/KwWallpaper.java); look.sh starts them and reads debug.kw.wallpaper,
+# which names the look once its wallpaper is set ("failed" when the setter failed). app_process is not an entry point
+# of the shell domain, so sh runs it, as `content` and `settings` do.
+service kwwall_light /system/bin/sh -c "/system/bin/app_process /system/bin KwWallpaper /product/media/wallpaper/kw-light.png && setprop debug.kw.wallpaper light || setprop debug.kw.wallpaper failed"
+    seclabel u:r:shell:s0
+    user system
+    group system
+    setenv CLASSPATH /usr/lib/kw-android/kw-wallpaper.dex
+    oneshot
+    disabled
+
+service kwwall_dark /system/bin/sh -c "/system/bin/app_process /system/bin KwWallpaper /product/media/wallpaper/kw-dark.png && setprop debug.kw.wallpaper dark || setprop debug.kw.wallpaper failed"
+    seclabel u:r:shell:s0
+    user system
+    group system
+    setenv CLASSPATH /usr/lib/kw-android/kw-wallpaper.dex
+    oneshot
+    disabled
+
+# The preinstalled apps' special app-ops (/system/etc/kw-apps.sh).
+service kwapps /system/bin/sh /system/etc/kw-apps.sh
+    seclabel u:r:shell:s0
+    user root
+    group root shell
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start kwapps
+
+service kwtty /usr/bin/kwbox tty serve
+    seclabel u:r:shell:s0
+    user root
+    group root
+    disabled
+
+# The kernel has no modules (CONFIG_MODULES off): the vendor's module loader aborts. Parsed before the vendor's
+# definition, this one wins (the vendor's is a duplicate). It runs in toolbox, the domain the policy gives toybox
+# commands that init starts (shell may enter only shell_exec).
+service vendor.dlkm_loader_mainline /system/bin/true
+    seclabel u:r:toolbox:s0
+    class main
+    user root
+    disabled
+    oneshot
+
+# androidboot.kw_look=light picks the light look's default wallpaper below; any other value, or none, the dark
+# look's (as look.sh first does)
+on early-init && property:ro.boot.kw_look=light
+    setprop ro.kw.first_look light
+
+on early-init
+    setprop ro.hw_timeout_multiplier 30
+    # the music stream's first volume on a fresh data disk: 15 of 25, -17 dB on the speaker curve (AudioService's
+    # default 8 is -33 dB, which a page visitor hears as almost silent and has no volume keys to raise)
+    setprop ro.config.media_vol_default 15
+    # no lock screen on the first boot (LockSettingsService's default for lockscreen.disabled)
+    setprop ro.lockscreen.disable.default true
+    # the default wallpaper: the first look's (look.sh first: androidboot.kw_look on the kernel command line, light,
+    # else dark), whose colours the first boot's palette comes from
+    setprop ro.config.wallpaper /product/media/wallpaper/kw-${ro.kw.first_look:-dark}.png
+    # shared memory as memfd in every process: libcutils' use_memfd() otherwise picks the ashmem device, which this
+    # kernel does not have, for apps that target SDK 36 or lower (Bitmap.asShared, SharedMemory)
+    setprop sys.use_memfd true
+    # no camera service (the image has no cameraserver): system_server's camera callbacks then never retry media.camera
+    setprop config.disable_cameraservice true
+
+on post-fs-data
+    mount none /usr/lib/kw-android/netbpfload /apex/com.android.tethering/bin/netbpfload bind
+    setprop service.sf.prime_shader_cache 0
+    # the looks' state, root's alone (/data/local/tmp is the shell uid's)
+    mkdir /data/local/tmp/kw 0700 root root
+    start kwtty
+    start unkwatch
+    start kwprovision
+    trigger nonencrypted

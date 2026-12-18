@@ -1,0 +1,978 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Aditya Salunkhe
+// Unit tests for the android page's UI store (src/android-ui.ts) without a DOM: the CPU question (askCpus: one at a
+// time; answerCpus), the toast (uiToast: how long each kind shows, a newer one replacing it; uiPhonePress), the theme's
+// listener (onTheme: only on a change), the status lines (uiStatus: one copy into the store a frame), the layout
+// (setLayout: wide or stacked, set only on a change; a wide page closes the popover) and the running panel's state
+// (setNet, setRunningSince), what holds a reload (reloadWith: a save, a loaded file, a share that sends), the files
+// portal's rules (openPortal, closePortal: an idle portal only; setLayout closes one when the page turns stacked), the
+// Files fields (uiFiles: opening Files closes More's popover), the relay (uiRelay, uiRelayStored, uiRelayChosen,
+// relayPending, relayUseOf), About at an element (openAboutAt) and the busy tiles' progress and labels (uiApkBusy,
+// uiSaveProgress, apkLabel, saveLabel, barAria), Save and switch (switchFlow, cancelSwitch, switchNow, switchView), with Node's mock timers
+// for the clock (and the frame: a timer where there are no frames).
+//
+//   node --test web/test/android-ui.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+	STAY_MS, TOAST_MS, androidUi, answerCpus, answerReceiveRunning, answerShare, askCpus, askReceiveRunning, askShare, closePortal, filesApi, filesOff, filesPicked, openPortal, openRelayGuide, closeRelayGuide,
+	relayPending, relayUseOf, setFilesApi, shareRuns,
+	uiFiles, uiPortal, uiReceive, uiRelay, uiRelayChosen, uiRelayStored, uiShare, onTheme, setCircle, setHas1440, setLayout, setNet, setPhase, setDownloadTotal, setRes, setRunningSince, reloadWith, uiLoad,
+	uiPhonePress, uiSaving, uiStatus, uiToast, writesSaved, type FilesApi, type PortalUi,
+} from "../src/android-ui.ts";
+import { OURS, relayFor, relayRow, type RelayAt, type RelayChoice, type RelayUse } from "../src/wasmdroid-relay.ts";
+import { SAVE_HOLDS, SHARE_HOLDS } from "../src/wasmdroid-text.ts";
+import type { TermApi } from "../src/android-term.ts";
+import { TERM_NONE, hideTerm, setTermApi, showTerm, termApi, termOff, termStartNeeded, uiTerm } from "../src/android-ui.ts";
+import { openMore } from "../src/android-ui.ts";
+import { readFileSync } from "node:fs";
+import { SWITCH_DROPS, chooseAndroid, pickAndroid, switchOff, uiAndroid } from "../src/android-ui.ts";
+import { apkLabel, barAria, saveLabel, uiApkBusy, uiSaveProgress } from "../src/android-ui.ts";
+import { cancelSwitch, switchFlow, switchNow, switchView, type SwitchProgress, type SwitchSeams } from "../src/android-ui.ts";
+import type { PrefetchOutcome } from "../src/android-prefetch-version.ts";
+import { ANDROID_KEY, type AndroidVersion } from "../src/android-versions.ts";
+import { CPUS_KEY } from "../src/android-manifest.ts";
+import { RES_KEY } from "../src/wasmdroid.ts";
+
+test("askCpus: the question opens in the store; answerCpus answers it and closes it; a second question answers the first no", async () => {
+	const first = askCpus("Android restarts from its home screen with 8 CPUs.", 8);
+	assert.deepEqual([androidUi.get().cpuAsk?.n, androidUi.get().cpuAsk?.text], [8, "Android restarts from its home screen with 8 CPUs."]);
+	const second = askCpus("Android restarts from its home screen with 4 CPUs.", 4);
+	assert.equal(await first, false, "the first one: no");
+	assert.equal(androidUi.get().cpuAsk?.n, 4, "the second one is open");
+	answerCpus(true);
+	assert.equal(await second, true);
+	assert.equal(androidUi.get().cpuAsk, null, "closed");
+	answerCpus(false);
+	assert.equal(androidUi.get().cpuAsk, null, "an answer with no question open does nothing");
+	const third = askCpus("x", 8);
+	answerCpus(false);
+	assert.equal(await third, false, "Cancel");
+});
+
+test("uiToast: a toast goes after TOAST_MS, one that stays after STAY_MS, a stage (progress) only with the next toast", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	uiToast({ msg: "Disk synced" });
+	assert.deepEqual(androidUi.get().toast, { msg: "Disk synced" });
+	t.mock.timers.tick(TOAST_MS - 1);
+	assert.equal(androidUi.get().toast?.msg, "Disk synced");
+	t.mock.timers.tick(1);
+	assert.equal(androidUi.get().toast, null, "gone after TOAST_MS");
+	uiToast({ msg: "Installed and opened: ws.xsoh.etar", stay: true });
+	t.mock.timers.tick(TOAST_MS);
+	assert.equal(androidUi.get().toast?.msg, "Installed and opened: ws.xsoh.etar", "stays past TOAST_MS");
+	t.mock.timers.tick(STAY_MS - TOAST_MS);
+	assert.equal(androidUi.get().toast, null, "gone after STAY_MS");
+	uiToast({ msg: "Saving: hashing 267.0 MiB", progress: true });
+	t.mock.timers.tick(10 * STAY_MS);
+	assert.equal(androidUi.get().toast?.msg, "Saving: hashing 267.0 MiB", "a stage stays");
+	uiToast({ msg: "Saved: the three files are in your downloads", stay: true });
+	assert.equal(androidUi.get().toast?.msg, "Saved: the three files are in your downloads", "the next toast replaces it");
+	t.mock.timers.tick(STAY_MS);
+	assert.equal(androidUi.get().toast, null);
+});
+
+test("uiToast: a toast's timer never takes away a newer toast", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	uiToast({ msg: "a" });
+	t.mock.timers.tick(TOAST_MS - 100);
+	uiToast({ msg: "b", stay: true });
+	t.mock.timers.tick(200);
+	assert.equal(androidUi.get().toast?.msg, "b", "a's time is up, b stays");
+	uiToast({ msg: "b", stay: true });
+	t.mock.timers.tick(STAY_MS - 1);
+	assert.equal(androidUi.get().toast?.msg, "b", "the same text again starts its time again");
+	t.mock.timers.tick(1);
+	assert.equal(androidUi.get().toast, null);
+});
+
+test("uiPhonePress: a press on the phone takes a toast away, but not a stage of a Save", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	uiToast({ msg: "Installed and opened: ws.xsoh.etar", stay: true });
+	uiPhonePress();
+	assert.equal(androidUi.get().toast, null);
+	uiToast({ msg: "Android is not ready yet" });
+	uiPhonePress();
+	assert.equal(androidUi.get().toast, null);
+	uiToast({ msg: "Saving: compressing the data disk", progress: true });
+	uiPhonePress();
+	assert.equal(androidUi.get().toast?.msg, "Saving: compressing the data disk");
+	uiPhonePress();
+	uiToast({ msg: "x" });
+	t.mock.timers.tick(TOAST_MS);
+	assert.equal(androidUi.get().toast, null, "no press, no toast: nothing breaks");
+	uiPhonePress();
+});
+
+test("onTheme: called on a change of the theme the page shows, not on other changes of the store", () => {
+	androidUi.set({ theme: "dark" });
+	const seen: string[] = [];
+	onTheme((shown) => seen.push(shown));
+	androidUi.set({ popover: true });
+	androidUi.set({ theme: "dark" });
+	assert.deepEqual(seen, [], "no change of the theme");
+	androidUi.set({ theme: "light" });
+	androidUi.set({ popover: false });
+	androidUi.set({ theme: "light" });
+	androidUi.set({ theme: "dark" });
+	assert.deepEqual(seen, ["light", "dark"]);
+});
+
+test("onTheme: called on a change of the Look choice too, with the same theme shown (the look line names the choice)", () => {
+	androidUi.set({ theme: "dark", look: "auto" });
+	const seen: string[] = [];
+	onTheme((shown) => seen.push(shown));
+	androidUi.set({ look: "dark" });
+	androidUi.set({ look: "dark" });
+	androidUi.set({ look: "auto" });
+	assert.deepEqual(seen, ["dark", "dark"]);
+});
+
+test("uiStatus: lines written in a row reach the store once, at the next frame, as a copy of the last state", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const sets: Array<Record<string, string>> = [];
+	const off = androidUi.subscribe(() => {
+		const s = androidUi.get().status;
+		if (sets.at(-1) !== s) sets.push(s);
+	});
+	const state: Record<string, string> = { stage: "restoring: 4 CPUs" };
+	uiStatus(state);
+	for (let i = 1; i <= 54; i++) {
+		state.snapshot = `${i * 32}.0 MiB decoded`;
+		uiStatus(state);
+	}
+	assert.deepEqual(sets, [], "nothing before the frame");
+	t.mock.timers.tick(16);
+	assert.equal(sets.length, 1, "one copy");
+	assert.deepEqual(sets[0], { stage: "restoring: 4 CPUs", snapshot: "1728.0 MiB decoded" });
+	assert.notEqual(sets[0], state, "a copy, not android.ts's record");
+	state.stage = "restored";
+	assert.equal(androidUi.get().status.stage, "restoring: 4 CPUs", "the copy does not change with the record");
+	uiStatus(state);
+	t.mock.timers.tick(16);
+	assert.equal(sets.length, 2);
+	assert.equal(androidUi.get().status.stage, "restored");
+	off();
+});
+
+test("the landing's state: circle, resolution and phase; has1440 is false until set", () => {
+	assert.deepEqual([androidUi.get().phase, androidUi.get().res, androidUi.get().has1440, androidUi.get().circle], ["landing", "1080", false, { kind: "checking" }]);
+	setCircle({ kind: "downloading", got: 1, total: 2 });
+	assert.deepEqual(androidUi.get().circle, { kind: "downloading", got: 1, total: 2 });
+	setRes("1440");
+	assert.equal(androidUi.get().res, "1440");
+	setHas1440(true);
+	assert.equal(androidUi.get().has1440, true);
+	setPhase("phone");
+	assert.equal(androidUi.get().phase, "phone", "the landing words are shown only in the landing phase");
+});
+
+test("setLayout: the layout rule's choice in the store; a call with the same choice notifies no one", () => {
+	const S = { w: 1080, h: 1920 };
+	assert.deepEqual([androidUi.get().layout, androidUi.get().column], ["stack", 0], "stacked until the page is measured");
+	setLayout({ w: 1440, h: 900 }, S);
+	assert.deepEqual([androidUi.get().layout, androidUi.get().column], ["wide", 420]);
+	let calls = 0;
+	const off = androidUi.subscribe(() => calls++);
+	setLayout({ w: 1440, h: 900 }, S);
+	setLayout({ w: 1600, h: 900 }, S);
+	assert.equal(calls, 0, "the same choice from the same or another window");
+	setLayout({ w: 901, h: 800 }, S);
+	assert.deepEqual([androidUi.get().layout, androidUi.get().column], ["stack", 0]);
+	assert.equal(calls, 1);
+	setLayout({ w: 901, h: 800 }, S);
+	assert.equal(calls, 1);
+	off();
+	androidUi.set({ popover: true });
+	setLayout({ w: 1440, h: 900 }, S);
+	assert.deepEqual([androidUi.get().layout, androidUi.get().popover], ["wide", false], "a wide page has no popover: one left open closes");
+	androidUi.set({ popover: true });
+	setLayout({ w: 1440, h: 900 }, S);
+	assert.equal(androidUi.get().popover, true, "no change of layout, no change of the popover");
+	setLayout({ w: 901, h: 800 }, S);
+	assert.equal(androidUi.get().popover, true, "turning stacked keeps it");
+	androidUi.set({ popover: false });
+});
+
+test("setNet and setRunningSince: unknown (null) until set; each set stores its value and notifies once", () => {
+	assert.deepEqual([androidUi.get().net, androidUi.get().runningSince], [null, null]);
+	let calls = 0;
+	const off = androidUi.subscribe(() => calls++);
+	setNet("on");
+	assert.equal(androidUi.get().net, "on");
+	assert.equal(calls, 1);
+	setRunningSince(5);
+	assert.equal(androidUi.get().runningSince, 5);
+	assert.equal(calls, 2);
+	setNet(null);
+	setRunningSince(null);
+	assert.deepEqual([androidUi.get().net, androidUi.get().runningSince], [null, null], "unknown again, stopped");
+	off();
+});
+
+test("setDownloadTotal: unknown (null) until set; stores its value", () => {
+	assert.equal(androidUi.get().downloadTotal, null);
+	setDownloadTotal(5);
+	assert.equal(androidUi.get().downloadTotal, 5);
+	setDownloadTotal(null);
+	assert.equal(androidUi.get().downloadTotal, null);
+});
+
+test("reloadWith: while a save runs or a file loads, it reloads nothing and says to wait", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const reloads: string[] = [];
+	Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get: () => (reloads.push("touched"), undefined) });
+	t.after(() => void delete (globalThis as { sessionStorage?: unknown }).sessionStorage);
+	for (const busy of [() => uiSaving(true), () => uiLoad({ loading: true })]) {
+		androidUi.set({ saving: false, loading: false, noStorage: false, toast: null });
+		busy();
+		assert.equal(writesSaved(), true);
+		reloadWith("restart");
+		assert.deepEqual(androidUi.get().toast, { msg: SAVE_HOLDS, stay: true });
+		assert.equal(androidUi.get().noStorage, false);
+		assert.deepEqual(reloads, [], "the flags' storage is not touched");
+	}
+	androidUi.set({ saving: false, loading: false, toast: null });
+	assert.equal(writesSaved(), false);
+});
+
+/** `globalThis[name]` as `value` for one test; the property as it was afterwards. */
+function stubGlobal(t: { after(f: () => void): void }, name: string, value: unknown) {
+	const was = Object.getOwnPropertyDescriptor(globalThis, name);
+	Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	t.after(() => (was ? Object.defineProperty(globalThis, name, was) : void delete (globalThis as Record<string, unknown>)[name]));
+}
+
+test("reloadWith toasts SHARE_HOLDS and does not reload while a share sends; it reloads after `sent`", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const flags: string[] = [], reloads: string[] = [];
+	stubGlobal(t, "sessionStorage", { setItem: (k: string, v: string) => flags.push(`${k}=${v}`) });
+	stubGlobal(t, "localStorage", { removeItem: () => {} });
+	stubGlobal(t, "location", { reload: () => reloads.push("reload") });
+	t.after(() => androidUi.set({ share: null, toast: null, noStorage: false }));
+	androidUi.set({ saving: false, loading: false, receive: null, noStorage: false });
+	const sends: Parameters<typeof uiShare>[0][] = [
+		{ stage: "saving" }, { stage: "waiting", link: "l", until: 1 }, { stage: "joined" }, { stage: "words", words: ["a", "b"], ready: true },
+		{ stage: "sending", n: 1, total: 2, via: "direct" },
+	];
+	for (const s of sends) {
+		androidUi.set({ toast: null });
+		uiShare(s);
+		assert.equal(writesSaved(), false, "a share writes no saved phone");
+		reloadWith("restart");
+		assert.deepEqual(androidUi.get().toast, { msg: SHARE_HOLDS, stay: true }, s?.stage);
+		assert.deepEqual([flags, reloads], [[], []], "no flag kept, no reload");
+	}
+	// A save that runs beside it says SAVE_HOLDS.
+	uiSaving(true);
+	reloadWith("restart");
+	assert.equal(androidUi.get().toast?.msg, SAVE_HOLDS);
+	uiSaving(false);
+	androidUi.set({ toast: null });
+	uiShare({ stage: "sent", bytes: 2, ms: 1 });
+	reloadWith("restart");
+	assert.equal(androidUi.get().toast, null);
+	assert.deepEqual([flags, reloads], [["wasmdroid.next=restart"], ["reload"]], "the flag, then the reload");
+	assert.equal(androidUi.get().noStorage, false);
+});
+
+test("askShare: answerShare resolves and closes it; a second question answers the first no", async () => {
+	const first = askShare();
+	assert.ok(androidUi.get().shareAsk);
+	const second = askShare();
+	assert.equal(await first, false);
+	answerShare(true);
+	assert.equal(await second, true);
+	assert.equal(androidUi.get().shareAsk, null);
+	answerShare(false);
+	assert.equal(androidUi.get().shareAsk, null, "an answer with no question open does nothing");
+});
+
+test("askReceiveRunning: download, nosave and null; a second question answers the first null", async () => {
+	for (const a of ["download", "nosave", null] as const) {
+		const p = askReceiveRunning();
+		answerReceiveRunning(a);
+		assert.equal(await p, a);
+		assert.equal(androidUi.get().receiveAsk, null);
+	}
+	const first = askReceiveRunning();
+	const second = askReceiveRunning();
+	assert.equal(await first, null);
+	answerReceiveRunning("nosave");
+	assert.equal(await second, "nosave");
+});
+
+test("writesSaved: a receive in joining, words or receiving holds the saved phone; an ended one and a share do not", (t) => {
+	t.after(() => androidUi.set({ share: null, receive: null, saving: false, loading: false }));
+	androidUi.set({ saving: false, loading: false, share: null });
+	const live: Parameters<typeof uiReceive>[0][] = [{ stage: "joining" }, { stage: "words", words: ["a", "b"] }, { stage: "receiving", n: 1, total: 2, via: "direct" }];
+	for (const r of live) {
+		uiReceive(r);
+		assert.equal(writesSaved(), true, r?.stage);
+	}
+	uiReceive({ stage: "ended", text: "x" });
+	assert.equal(writesSaved(), false);
+	uiReceive(null);
+	uiShare({ stage: "sending", n: 1, total: 2, via: "relay" });
+	assert.equal(writesSaved(), false, "Off is never held by a share");
+});
+
+test("shareRuns: true while a share saves, waits, shows words or sends; false once sent or ended", () => {
+	const runs: Array<[Parameters<typeof uiShare>[0], boolean]> = [
+		[null, false],
+		[{ stage: "saving" }, true],
+		[{ stage: "waiting", link: "l", until: 1 }, true],
+		[{ stage: "joined" }, true],
+		[{ stage: "words", words: ["a", "b"], ready: false }, true],
+		[{ stage: "sending", n: 1, total: 2, via: "direct" }, true],
+		[{ stage: "sent", bytes: 1, ms: 1 }, false],
+		[{ stage: "ended", text: "x" }, false],
+	];
+	for (const [s, want] of runs) {
+		uiShare(s);
+		assert.equal(shareRuns(), want, String(s?.stage));
+	}
+	uiShare(null);
+});
+
+test("the files fields: the portal closed, no HUD, Files shut on Download with no list, no tile label, no Save running, no files API", () => {
+	const s = androidUi.get();
+	assert.deepEqual(
+		[s.portal, s.hud, s.filesOpen, s.filesTab, s.filesList, s.filesTile, s.filesSaving, filesApi()],
+		[{ kind: "closed" }, null, false, "Download", null, null, null, null],
+	);
+	const api: FilesApi = { take() {}, cancel() {}, list() {}, save() {}, saveAll() {}, openDownloads() {} };
+	setFilesApi(api);
+	assert.equal(filesApi(), api);
+});
+
+test("filesOff: Files' controls (the tiles, the tabs, Save and Save all) are off with no phone running, after the session ended and while a save runs", () => {
+	const base = androidUi.get();
+	const on = { ...base, runningSince: 1, ended: false, saving: false };
+	assert.equal(filesOff(on), false);
+	assert.equal(filesOff({ ...on, runningSince: null }), true);
+	assert.equal(filesOff({ ...on, ended: true }), true);
+	assert.equal(filesOff({ ...on, saving: true }), true);
+});
+
+test("filesPicked: the chosen files go in; the stacked page's Files sheet closes, the wide page's Get files panel stays", () => {
+	const took: Array<[string[], number, string]> = [];
+	const was = filesApi();
+	setFilesApi({ take: (fs, folders, via) => void took.push([fs.map((f) => f.name), folders, via]), cancel() {}, list() {}, save() {}, saveAll() {}, openDownloads() {} });
+	try {
+		const S = { w: 1080, h: 1920 };
+		setLayout({ w: 1440, h: 900 }, S);
+		assert.equal(androidUi.get().layout, "wide");
+		uiFiles({ filesOpen: true });
+		filesPicked([new File(["a"], "a.txt")]);
+		assert.equal(androidUi.get().filesOpen, true, "the wide panel stays open");
+		setLayout({ w: 500, h: 900 }, S);
+		assert.equal(androidUi.get().layout, "stack");
+		uiFiles({ filesOpen: true });
+		filesPicked([new File(["b"], "b.txt")]);
+		assert.equal(androidUi.get().filesOpen, false, "the sheet closes");
+		filesPicked([]);
+		assert.deepEqual(took, [[["a.txt"], 0, "pick"], [["b.txt"], 0, "pick"]], "no take for an empty pick");
+	} finally {
+		if (was) setFilesApi(was);
+		uiFiles({ filesOpen: false });
+	}
+});
+
+test("openPortal and closePortal: the tile and a drag open it; a drag's leave closes only a drag's portal; Esc's close never ends a transfer", () => {
+	const portal = () => androidUi.get().portal;
+	uiPortal({ kind: "closed" });
+	openPortal("drag");
+	assert.deepEqual(portal(), { kind: "open", by: "drag", over: false });
+	openPortal("drag", true);
+	assert.deepEqual(portal(), { kind: "open", by: "drag", over: true }, "the drag is over the portal");
+	closePortal("drag");
+	assert.deepEqual(portal(), { kind: "closed" }, "the drag left the page");
+	openPortal("tile");
+	assert.deepEqual(portal(), { kind: "open", by: "tile", over: false });
+	openPortal("drag", true);
+	assert.deepEqual(portal(), { kind: "open", by: "tile", over: true }, "a drag over a portal the tile opened keeps it the tile's");
+	closePortal("drag");
+	assert.deepEqual(portal(), { kind: "open", by: "tile", over: false }, "the drag's leave does not close the tile's portal");
+	closePortal();
+	assert.deepEqual(portal(), { kind: "closed" }, "Esc closes an idle portal");
+	openPortal("drag");
+	openPortal("tile");
+	assert.deepEqual(portal(), { kind: "open", by: "tile", over: false }, "opened by a drag, then the tile: the tile's");
+	closePortal("tile");
+	assert.deepEqual(portal(), { kind: "closed" });
+	let calls = 0;
+	const off = androidUi.subscribe(() => calls++);
+	closePortal();
+	closePortal("drag");
+	assert.equal(calls, 0, "closing a closed portal notifies no one");
+	off();
+	const transfers: PortalUi[] = [
+		{ kind: "in", step: "send", name: "a.pdf", size: 10, i: 1, n: 2, got: 4, ring: true },
+		{ kind: "out", step: "read", name: "photo.jpg" },
+	];
+	for (const t of transfers) {
+		uiPortal(t);
+		openPortal("tile");
+		openPortal("drag", true);
+		closePortal();
+		closePortal("drag");
+		closePortal("tile");
+		assert.equal(portal(), t, `a transfer's portal (${t.kind}) is never opened or closed by these`);
+	}
+	uiPortal({ kind: "closed" });
+});
+
+test("setLayout: a page that turns stacked closes an idle portal and keeps a transfer's", () => {
+	const S = { w: 1080, h: 1920 };
+	setLayout({ w: 1440, h: 900 }, S);
+	openPortal("tile");
+	setLayout({ w: 1600, h: 900 }, S);
+	assert.equal(androidUi.get().portal.kind, "open", "still wide: no change");
+	setLayout({ w: 901, h: 800 }, S);
+	assert.deepEqual(androidUi.get().portal, { kind: "closed" }, "turned stacked: the idle portal closes");
+	openPortal("drag");
+	setLayout({ w: 1440, h: 900 }, S);
+	assert.equal(androidUi.get().portal.kind, "open", "turning wide keeps it");
+	const t: PortalUi = { kind: "in", step: "beam", name: "a.pdf", size: 10, i: 1, n: 1, got: 10, ring: false };
+	uiPortal(t);
+	setLayout({ w: 901, h: 800 }, S);
+	assert.equal(androidUi.get().portal, t, "a transfer's portal stays");
+	uiPortal({ kind: "closed" });
+});
+
+test("uiFiles: opening Files closes More's popover; its other fields leave the popover as it is", () => {
+	androidUi.set({ popover: true, filesOpen: false });
+	uiFiles({ filesTab: "Music", filesTile: "Sending 4%" });
+	assert.deepEqual([androidUi.get().popover, androidUi.get().filesTab, androidUi.get().filesTile], [true, "Music", "Sending 4%"]);
+	uiFiles({ filesOpen: true });
+	assert.deepEqual([androidUi.get().popover, androidUi.get().filesOpen], [false, true]);
+	androidUi.set({ popover: true });
+	uiFiles({ filesOpen: false });
+	assert.deepEqual([androidUi.get().popover, androidUi.get().filesOpen], [true, false], "closing Files leaves the popover");
+	uiFiles({ filesTab: "Download", filesTile: null, filesList: { tab: "Download", state: "reading" }, filesSaving: "/storage/emulated/0/Download/a.pdf" });
+	assert.deepEqual(androidUi.get().filesList, { tab: "Download", state: "reading" });
+	assert.equal(androidUi.get().filesSaving, "/storage/emulated/0/Download/a.pdf");
+	uiFiles({ filesList: null, filesSaving: null });
+	androidUi.set({ popover: false });
+});
+
+const AT: RelayAt = { param: null, builtIn: ["wss://wasmdroid.dev/wisp/"], pageHost: "wasmdroid.dev", open: false, local: false };
+const OWN: RelayChoice = { kind: "own", url: "wss://relay.example.com/" };
+const TYPED: RelayUse = { kind: "own", url: "wss://relay.example.com/", host: "relay.example.com", loopback: false, typed: true };
+const SCRIPT_LINK = "ws://127.0.0.1:6001/";
+const LINK_USE: RelayUse = { kind: "own", url: SCRIPT_LINK, host: "127.0.0.1:6001", loopback: true, typed: false };
+
+/** The page's address and history while `f` runs (Node has neither): replaceState changes the address. */
+function fakePage(href: string) {
+	const page = { href, replaced: 0 };
+	const during = (f: () => void) => {
+		const g = globalThis as { location?: unknown; history?: unknown };
+		const was = [g.location, g.history];
+		g.location = { get href() { return page.href; } };
+		g.history = { state: null, replaceState: (_s: unknown, _t: string, url: string) => { page.href = url; page.replaced++; } };
+		try {
+			f();
+		} finally {
+			[g.location, g.history] = was;
+		}
+	};
+	return { page, during };
+}
+
+test("uiRelay and uiRelayStored: a stored choice that is not the relay in use is pending", () => {
+	uiRelay({ kind: "ours" }, OURS, AT);
+	assert.equal(relayPending(androidUi.get()), false);
+	uiRelayStored(OWN);
+	assert.equal(relayPending(androidUi.get()), true);
+	uiRelayStored(OURS);
+	assert.equal(relayPending(androidUi.get()), false);
+});
+
+test("relayPending: an own relay is the same choice only at the same address", () => {
+	uiRelay(TYPED, OWN, AT);
+	uiRelayStored({ kind: "own", url: "wss://relay.example.com/" });
+	assert.equal(relayPending(androidUi.get()), false);
+	uiRelayStored({ kind: "own", url: SCRIPT_LINK });
+	assert.equal(relayPending(androidUi.get()), true);
+	uiRelayStored(OURS);
+	assert.equal(relayPending(androidUi.get()), true);
+	assert.deepEqual(androidUi.get().relay?.use, TYPED, "the relay in use stays");
+});
+
+test("uiRelayChosen on the script's link: ?wisp= leaves the address, the choice is pending, and the reload runs it", () => {
+	const { page, during } = fakePage(`https://wasmdroid.dev/?cpus=4&wisp=${SCRIPT_LINK}`);
+	during(() => {
+		uiRelay(LINK_USE, OURS, { ...AT, param: SCRIPT_LINK });
+		assert.equal(relayPending(androidUi.get()), false);
+		uiRelayChosen({ kind: "own", url: "wss://my.server/" });
+	});
+	assert.deepEqual([page.href, page.replaced], ["https://wasmdroid.dev/?cpus=4", 1]);
+	const r = androidUi.get().relay!;
+	assert.equal(r.at.param, null);
+	assert.equal(relayPending(androidUi.get()), true);
+	assert.deepEqual(relayRow(r.use, r.stored, r.at), { value: "own", text: "wss://my.server/", pending: true });
+	// Restart reloads this address: relayFor with its ?wisp= (none now) and the stored choice.
+	const next = relayFor({ ...r.at, param: new URL(page.href).searchParams.get("wisp"), choice: r.stored });
+	assert.deepEqual(next.servers, ["wss://my.server/"]);
+});
+
+test("uiRelayChosen: wasmdroid's relay on a link visit with a saved relay before is pending too", () => {
+	const { page, during } = fakePage(`https://wasmdroid.dev/?wisp=${SCRIPT_LINK}`);
+	during(() => {
+		uiRelay(LINK_USE, OWN, { ...AT, param: SCRIPT_LINK });
+		uiRelayChosen(OURS);
+	});
+	assert.equal(page.href, "https://wasmdroid.dev/");
+	const r = androidUi.get().relay!;
+	assert.deepEqual(relayRow(r.use, r.stored, r.at), { value: "ours", text: "", pending: true });
+});
+
+test("uiRelayChosen on a plain visit (the notice's Use wasmdroid's relay, then Cancel): the address stays, the row shows ours", () => {
+	const { page, during } = fakePage("https://wasmdroid.dev/?cpus=4");
+	during(() => {
+		uiRelay(TYPED, OWN, AT);
+		uiRelayChosen(OURS);
+	});
+	assert.deepEqual([page.href, page.replaced], ["https://wasmdroid.dev/?cpus=4", 0]);
+	const r = androidUi.get().relay!;
+	assert.deepEqual(relayRow(r.use, r.stored, r.at), { value: "ours", text: "", pending: true });
+});
+
+test("uiRelayStored (another tab) leaves this visit's link in place: the row keeps the link's relay, nothing pending", () => {
+	uiRelay(LINK_USE, OURS, { ...AT, param: SCRIPT_LINK });
+	uiRelayStored(OWN);
+	const r = androidUi.get().relay!;
+	assert.equal(r.at.param, SCRIPT_LINK);
+	assert.deepEqual(relayRow(r.use, r.stored, r.at), { value: "own", text: SCRIPT_LINK, pending: false });
+});
+
+test("relayUseOf: the relay android.ts set, whatever is stored after; before that, ours on a build that is no local run", () => {
+	assert.deepEqual(relayUseOf({ ...androidUi.get(), relay: null }), { kind: "ours" });
+	uiRelay(LINK_USE, OURS, { ...AT, param: SCRIPT_LINK });
+	assert.deepEqual(relayUseOf(androidUi.get()), LINK_USE);
+	uiRelayStored(OWN);
+	assert.deepEqual(relayUseOf(androidUi.get()), LINK_USE, "a new choice applies at the next start");
+});
+
+test("uiRelayStored and uiRelayChosen before android.ts set the relay change nothing in the store, and nothing is pending", () => {
+	androidUi.set({ relay: null });
+	uiRelayStored(OWN);
+	const { page, during } = fakePage(`https://wasmdroid.dev/?wisp=${SCRIPT_LINK}`);
+	during(() => uiRelayChosen(OWN));
+	assert.equal(androidUi.get().relay, null);
+	assert.equal(relayPending(androidUi.get()), false);
+	assert.equal(page.href, "https://wasmdroid.dev/", "the link still leaves the address");
+});
+
+test("openRelayGuide closes the popover; its Close goes back to About only when About opened it", () => {
+	const at = () => { const s = androidUi.get(); return [s.sheet, s.aboutAt, s.popover, s.relayBack]; };
+	androidUi.set({ popover: true, sheet: null, aboutAt: null });
+	openRelayGuide();
+	assert.deepEqual(at(), ["relay", null, false, false]);
+	closeRelayGuide();
+	assert.deepEqual(at(), [null, null, false, false]);
+	androidUi.set({ sheet: "about" });
+	openRelayGuide();
+	assert.deepEqual(at(), ["relay", null, false, true]);
+	closeRelayGuide();
+	assert.deepEqual(at(), ["about", "about-relay", false, false], "back to About at its relay line");
+	androidUi.set({ sheet: null, aboutAt: null });
+});
+
+test("showTerm closes More's popover; hideTerm keeps the session's state", () => {
+	androidUi.set({ popover: true }); showTerm();
+	assert.deepEqual([androidUi.get().popover, androidUi.get().term.shown], [false, true]);
+	uiTerm({ state: "open", shape: "line" }); hideTerm();
+	assert.deepEqual([androidUi.get().term.shown, androidUi.get().term.state], [false, "open"]);
+	androidUi.set({ term: TERM_NONE });
+});
+
+test("setLayout across the line hides the terminal and tells the controller", (t) => {
+	const S = { w: 1080, h: 1920 };
+	const calls: string[] = [];
+	setTermApi({ layoutChanged: (l: string) => void calls.push(l) } as unknown as TermApi);
+	t.after(() => {
+		setTermApi(null);
+		androidUi.set({ term: TERM_NONE, popover: false });
+	});
+	assert.ok(termApi());
+	setLayout({ w: 1440, h: 900 }, S);
+	calls.length = 0;
+	showTerm();
+	let sets = 0;
+	const off = androidUi.subscribe(() => sets++);
+	setLayout({ w: 901, h: 800 }, S);
+	off();
+	assert.deepEqual([androidUi.get().layout, androidUi.get().term.shown, calls, sets], ["stack", false, ["stack"], 1]);
+	setLayout({ w: 901, h: 800 }, S);
+	assert.deepEqual(calls, ["stack"], "the same layout again: no call");
+	showTerm();
+	setLayout({ w: 1440, h: 900 }, S);
+	setLayout({ w: 1600, h: 900 }, S);
+	assert.deepEqual([androidUi.get().term.shown, calls], [false, ["stack", "wide"]], "only a change of layout, not of the column");
+});
+
+test("termOff: no exec path, no phone, an ended session, a running save", () => {
+	const on = { ...androidUi.get(), term: { ...TERM_NONE, ready: true }, runningSince: 5, ended: false, saving: false };
+	assert.equal(termOff(on), false);
+	for (const off of [{ term: TERM_NONE }, { runningSince: null }, { ended: true }, { saving: true }]) assert.equal(termOff({ ...on, ...off }), true, JSON.stringify(off));
+});
+
+test("termStartNeeded: none yet, or the other layout's shape still opens or runs; after any end the tile shows that end and New shell", () => {
+	assert.equal(termStartNeeded({ ...TERM_NONE }, "wide"), true);
+	assert.equal(termStartNeeded({ ...TERM_NONE, state: "open", shape: "pty" }, "wide"), false);
+	assert.equal(termStartNeeded({ ...TERM_NONE, state: "open", shape: "pty" }, "stack"), true);
+	assert.equal(termStartNeeded({ ...TERM_NONE, state: "opening", shape: "line" }, "stack"), false);
+	// A save, a share or a layout change ends the shell while the terminal is hidden: the next press shows why.
+	for (const shape of ["line", "pty"] as const) {
+		for (const layout of ["stack", "wide"] as const) {
+			assert.equal(termStartNeeded({ ...TERM_NONE, state: "ended", shape, note: "The shell ended before the save." }, layout), false, `${shape} on ${layout}`);
+		}
+	}
+	assert.deepEqual(androidUi.get().term, TERM_NONE, "the store starts with no terminal");
+});
+
+test("Files and the terminal show one at a time: opening one hides the other, and the terminal's session goes on", () => {
+	androidUi.set({ term: TERM_NONE, filesOpen: false, popover: false });
+	uiFiles({ filesOpen: true });
+	uiTerm({ state: "open", shape: "line" });
+	showTerm();
+	assert.deepEqual([androidUi.get().filesOpen, androidUi.get().term.shown], [false, true], "Terminal closes Files");
+	uiFiles({ filesOpen: true });
+	assert.deepEqual([androidUi.get().filesOpen, androidUi.get().term.shown, androidUi.get().term.state], [true, false, "open"], "Files hides the terminal");
+	uiFiles({ filesTab: "Music" });
+	assert.equal(androidUi.get().filesOpen, true, "Files' other fields leave it open");
+	androidUi.set({ term: TERM_NONE, filesOpen: false, filesTab: "Download" });
+});
+
+test("openMore opens More's popover as More's button does: Files closes and the terminal hides, its session going on", () => {
+	androidUi.set({ term: TERM_NONE, filesOpen: true, popover: false });
+	uiTerm({ shown: true, state: "open", shape: "line" });
+	openMore();
+	assert.deepEqual([androidUi.get().popover, androidUi.get().filesOpen, androidUi.get().term.shown, androidUi.get().term.state], [true, false, false, "open"]);
+	androidUi.set({ term: TERM_NONE, popover: false });
+	// More's button and a share's "joined" (sendSaved) open it through openMore; nothing else sets the popover open.
+	const src = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+	const row = src("../src/components/android/PhoneRow.tsx"), page = src("../src/android.ts");
+	assert.match(row, /const more = \(\) => \(androidUi\.get\(\)\.popover \? androidUi\.set\(\{ popover: false \}\) : openMore\(\)\);/);
+	assert.match(page, /SHARE_JOINED, stay: true \}\);\n\s*if \(androidUi\.get\(\)\.layout === "stack"\) openMore\(\);/);
+	for (const s of [row, page]) assert.ok(!/popover: true/.test(s), "no other way to open More's popover");
+});
+
+/** pickAndroid's seams, recording what is stored and reloaded; `writing`: a write of the saved phone runs. */
+function pickSeams(href: string, writing = false) {
+	const stored: string[] = [], reloads: string[] = [];
+	return { stored, reloads, seams: { local: { setItem: (k: string, v: string) => void stored.push(`${k}=${v}`) }, reload: (h: string) => void reloads.push(h), href, writing: () => writing } };
+}
+const ALL: AndroidVersion[] = ["15", "16", "17"];
+
+test("pickAndroid(\"16\") stores 16, 1440 and 4 and reloads with android=16, without cpus, fresh, start and restore, the other parameters kept", (t) => {
+	t.after(() => uiAndroid({ android: "17", versions: ["17"], freshNote: null }));
+	uiAndroid({ android: "17", versions: ALL, freshNote: null });
+	const base = "https://wasmdroid.dev/v10/?wisp=wss://relay.example/w&cpus=8&android=17&start=1&gpu=0&fresh=1&restore=/lineage/v9/1080/set.json&sound=0";
+	const p = pickSeams(base);
+	assert.equal(pickAndroid("16", p.seams), true);
+	assert.deepEqual(p.stored, [`${ANDROID_KEY}=16`, `${RES_KEY}=1440`, `${CPUS_KEY}=4`]);
+	assert.equal(p.reloads.length, 1);
+	const to = new URL(p.reloads[0]!, base);
+	assert.equal(to.pathname, "/v10/");
+	assert.equal(to.search, "?wisp=wss://relay.example/w&gpu=0&sound=0&android=16");
+	for (const k of SWITCH_DROPS) assert.equal(to.searchParams.has(k), false, k);
+	// A plain address gets the one parameter.
+	const plain = pickSeams("https://wasmdroid.dev/v10/");
+	assert.equal(pickAndroid("15", plain.seams), true);
+	assert.equal(new URL(plain.reloads[0]!, base).search, "?android=15");
+});
+
+test("pickAndroid(\"17\") stores 17 and leaves Screen and CPUs", (t) => {
+	t.after(() => uiAndroid({ android: "17", versions: ["17"], freshNote: null }));
+	uiAndroid({ android: "16", versions: ALL, freshNote: null });
+	const p = pickSeams("https://wasmdroid.dev/v10/?android=16");
+	assert.equal(pickAndroid("17", p.seams), true);
+	assert.deepEqual(p.stored, [`${ANDROID_KEY}=17`]);
+	assert.equal(new URL(p.reloads[0]!, "https://wasmdroid.dev/").search, "?android=17");
+});
+
+test("a pick while a save writes stores and reloads nothing", (t) => {
+	t.after(() => uiAndroid({ android: "17", versions: ["17"], freshNote: null }));
+	uiAndroid({ android: "17", versions: ALL, freshNote: null });
+	const p = pickSeams("https://wasmdroid.dev/v10/", true);
+	assert.equal(pickAndroid("16", p.seams), false);
+	assert.deepEqual([p.stored, p.reloads], [[], []]);
+});
+
+test("picking the current version does nothing", (t) => {
+	t.after(() => uiAndroid({ android: "17", versions: ["17"], freshNote: null }));
+	uiAndroid({ android: "16", versions: ALL, freshNote: null });
+	const p = pickSeams("https://wasmdroid.dev/v10/?android=16");
+	assert.equal(pickAndroid("16", p.seams), false);
+	assert.deepEqual([p.stored, p.reloads], [[], []]);
+});
+
+test("chooseAndroid: while a phone runs it asks first; on the landing, or once the session ended, it switches; a write or a share holds it", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const stored: string[] = [], went: string[] = [];
+	stubGlobal(t, "localStorage", { setItem: (k: string, v: string) => stored.push(`${k}=${v}`) });
+	stubGlobal(t, "location", { href: "https://wasmdroid.dev/v10/?cpus=4", assign: (h: string) => went.push(h) });
+	t.after(() => {
+		uiAndroid({ android: "17", versions: ["17"], freshNote: null });
+		androidUi.set({ phase: "landing", ended: false, androidAsk: null, saving: false, share: null, toast: null });
+	});
+	uiAndroid({ android: "17", versions: ALL, freshNote: null });
+	androidUi.set({ phase: "phone", ended: false, androidAsk: null });
+	chooseAndroid("17");
+	assert.equal(androidUi.get().androidAsk, null, "the version that runs asks nothing");
+	chooseAndroid("16");
+	assert.equal(androidUi.get().androidAsk, "16");
+	assert.deepEqual([stored, went], [[], []], "the question first: nothing stored, nothing reloaded");
+	androidUi.set({ androidAsk: null, saving: true });
+	androidUi.set({ phase: "landing" });
+	chooseAndroid("16");
+	assert.deepEqual(androidUi.get().toast, { msg: SAVE_HOLDS, stay: true });
+	androidUi.set({ saving: false, toast: null });
+	uiShare({ stage: "sending", n: 1, total: 2, via: "direct" });
+	chooseAndroid("16");
+	assert.deepEqual(androidUi.get().toast, { msg: SHARE_HOLDS, stay: true });
+	assert.deepEqual([stored, went], [[], []], "held: nothing stored, nothing reloaded");
+	uiShare(null);
+	chooseAndroid("16");
+	assert.deepEqual(stored, [`${ANDROID_KEY}=16`, `${RES_KEY}=1440`, `${CPUS_KEY}=4`]);
+	assert.equal(new URL(went[0]!, "https://wasmdroid.dev/").search, "?android=16", "the visit's ?cpus= is left out");
+	androidUi.set({ phase: "phone", ended: true });
+	chooseAndroid("15");
+	assert.equal(androidUi.get().androidAsk, null, "an ended session has no phone to lose");
+	assert.equal(went.length, 2);
+});
+
+test("switchOff: the switch is off while a share is pending or arriving, on while one has ended", () => {
+	const s = androidUi.get();
+	assert.equal(switchOff({ ...s, share: null, receive: null }), false);
+	for (const share of [{ stage: "saving" }, { stage: "waiting", link: "l", until: 1 }, { stage: "sending", n: 1, total: 2, via: "direct" }] as const)
+		assert.equal(switchOff({ ...s, share, receive: null }), true, share.stage);
+	assert.equal(switchOff({ ...s, share: { stage: "sent", bytes: 1, ms: 1 }, receive: null }), false);
+	assert.equal(switchOff({ ...s, share: { stage: "ended", text: "x" }, receive: null }), false);
+	for (const receive of [{ stage: "joining" }, { stage: "receiving", n: 1, total: 2, via: "relay" }] as const)
+		assert.equal(switchOff({ ...s, share: null, receive }), true, receive.stage);
+	assert.equal(switchOff({ ...s, share: null, receive: { stage: "ended", text: "x" } }), false);
+});
+
+test("apkProgress: bytes sent give the fraction; null while Android installs; reset on failure", () => {
+	uiApkBusy(true, "Installing…");
+	assert.deepEqual(androidUi.get().apkBusy, { label: "Installing…", progress: null }, "no bytes sent yet");
+	uiApkBusy(true, "Installing…", 0.4);
+	assert.deepEqual(androidUi.get().apkBusy, { label: "Installing…", progress: 0.4 });
+	uiApkBusy(true, "Installing…", null);
+	assert.deepEqual(androidUi.get().apkBusy, { label: "Installing…", progress: null }, "sent: Android installs");
+	uiApkBusy(false, "Install APK");
+	assert.equal(androidUi.get().apkBusy, null, "a failed (or ended) install puts the tile back");
+	// A save's progress starts at 0 (the fill grows from the left from the press) and goes with the save.
+	uiSaving(true);
+	assert.equal(androidUi.get().saveProgress, 0);
+	uiSaveProgress(0.6);
+	assert.equal(androidUi.get().saveProgress, 0.6);
+	uiSaving(false);
+	assert.equal(androidUi.get().saveProgress, null);
+});
+
+test('the tile label reads "Installing… 40%" and "Saving… 60%"', () => {
+	const words = (l: ReturnType<typeof apkLabel>) => l && [l.text, l.pct].filter(Boolean).join(" ");
+	assert.equal(words(apkLabel({ label: "Installing…", progress: 0.4 })), "Installing… 40%");
+	assert.equal(words(apkLabel({ label: "Installing…", progress: null })), "Installing…", "no number while Android installs");
+	assert.equal(words(apkLabel({ label: "Installing…", progress: 0.29 })), "Installing… 29%", "whole percents, rounded down");
+	assert.equal(words(apkLabel({ label: "Installing…", progress: 1 })), "Installing… 100%");
+	assert.equal(apkLabel(null), null, "idle: the tile's own label");
+	assert.equal(words(saveLabel(true, 0.6)), "Saving… 60%");
+	assert.equal(words(saveLabel(true, null)), "Saving…");
+	assert.equal(saveLabel(false, 0.6), null);
+});
+
+test("barAria: a progressbar named by its words, its value 0 to 100 rounded down, none while it has no number, 100 once done", () => {
+	const base = { role: "progressbar", "aria-label": "Getting Android 16 ready…", "aria-valuemin": 0, "aria-valuemax": 100 };
+	assert.deepEqual(barAria("Getting Android 16 ready…", 0.426), { ...base, "aria-valuenow": 42 });
+	assert.deepEqual(barAria("Getting Android 16 ready…", 0), { ...base, "aria-valuenow": 0 });
+	assert.deepEqual(barAria("Getting Android 16 ready…", 0.999), { ...base, "aria-valuenow": 99 });
+	assert.deepEqual(barAria("Getting Android 16 ready…", 1.2), { ...base, "aria-valuenow": 100 });
+	assert.deepEqual(barAria("Getting Android 16 ready…", null), base, "no number: no aria-valuenow");
+	assert.deepEqual(barAria("Getting Android 16 ready…", null, true), { ...base, "aria-valuenow": 100 });
+	assert.deepEqual(barAria("Getting Android 16 ready…", 0.4, true), { ...base, "aria-valuenow": 100 });
+});
+
+/** A save, an early download and a switch that the test ends by hand, for switchFlow; `goes`: the switch reloads. */
+function switchSeams(goes = true) {
+	const f = {
+		calls: [] as string[],
+		signal: null as AbortSignal | null,
+		saveProgress: (_: number | null) => {},
+		getProgress: (_: number, __: number) => {},
+		saveEnd: (_: string) => {},
+		getEnd: (_: PrefetchOutcome) => {},
+	};
+	const seams: SwitchSeams = {
+		save: (onProgress) => {
+			f.saveProgress = onProgress;
+			return new Promise((r) => (f.saveEnd = r));
+		},
+		prefetch: (signal, onProgress) => {
+			f.signal = signal;
+			f.getProgress = onProgress;
+			return new Promise((r) => {
+				f.getEnd = r;
+				signal.addEventListener("abort", () => r("stopped"), { once: true });
+			});
+		},
+		go: () => (f.calls.push("go"), goes),
+	};
+	return { f, seams };
+}
+const settled = () => new Promise((r) => setImmediate(r));
+const progressNow = () => androidUi.get().switchProgress;
+const rowText = (r: { name: string; fig: string }) => [r.name, r.fig].filter(Boolean).join(" ");
+
+test("switchFlow: switches when the save and the download are done", async (t) => {
+	t.after(() => cancelSwitch());
+	const { f, seams } = switchSeams();
+	const run = switchFlow("17", "16", seams);
+	assert.deepEqual(progressNow(), { from: "17", to: "16", save: { fraction: 0, done: false }, get: { got: 0, total: 0, state: "running" } }, "both start at once");
+	let v = switchView(progressNow()!);
+	assert.equal(v.title, "Switching to Android 16");
+	assert.equal(rowText(v.save), "Saving your Android 17 phone… 0%");
+	assert.equal(rowText(v.get), "Getting Android 16 ready…", "no figure before the total is known");
+	f.getProgress(0, 300e6);
+	f.getProgress(150e6, 300e6);
+	f.saveProgress(0.42);
+	v = switchView(progressNow()!);
+	assert.equal(rowText(v.save), "Saving your Android 17 phone… 42%");
+	assert.equal(rowText(v.get), "Getting Android 16 ready… 150 of 300 MB");
+	assert.deepEqual(v.get.bar, { value: 0.5, done: false });
+	f.saveEnd("saved");
+	await settled();
+	assert.deepEqual(f.calls, [], "the download still runs: no switch yet");
+	v = switchView(progressNow()!);
+	assert.equal(v.title, "Switching to Android 16");
+	assert.deepEqual([rowText(v.save), v.save.bar], ["Your Android 17 phone is saved 100%", { value: 1, done: true }], "a done row: full and still");
+	f.getProgress(300e6, 300e6);
+	f.getEnd("done");
+	assert.equal(await run, "switched");
+	assert.deepEqual(f.calls, ["go"]);
+	v = switchView(progressNow()!);
+	assert.equal(v.title, "Opening Android 16…");
+	assert.deepEqual([rowText(v.get), v.get.bar], ["Android 16 is ready 300 of 300 MB", { value: 1, done: true }]);
+});
+
+test("switchFlow: a failed download still switches after the save (the new page fetches the rest)", async (t) => {
+	t.after(() => cancelSwitch());
+	const { f, seams } = switchSeams();
+	const run = switchFlow("16", "17", seams);
+	f.getProgress(40e6, 900e6);
+	f.getEnd("failed");
+	await settled();
+	assert.deepEqual(f.calls, [], "the save still runs");
+	let v = switchView(progressNow()!);
+	assert.deepEqual([rowText(v.get), v.get.bar], ["Getting Android 17 ready… after the switch", null], "an empty bar, nothing moving");
+	f.saveEnd("saved");
+	assert.equal(await run, "switched");
+	assert.deepEqual(f.calls, ["go"]);
+	v = switchView(progressNow()!);
+	assert.equal(v.title, "Opening Android 17…");
+	// A download another tab's lock skipped reads the same.
+	const skipped: SwitchProgress = { ...progressNow()!, get: { got: 0, total: 0, state: "skipped" } };
+	assert.equal(rowText(switchView(skipped).get), "Getting Android 17 ready… after the switch");
+	// A download that throws counts as failed.
+	cancelSwitch();
+	const thrown = switchSeams();
+	const again = switchFlow("16", "17", { ...thrown.seams, prefetch: () => Promise.reject(new Error("offline")) });
+	thrown.f.saveEnd("saved");
+	assert.equal(await again, "switched");
+	assert.equal(progressNow()?.get.state, "failed");
+});
+
+test("switchFlow: cancel lets the save finish and does not switch", async (t) => {
+	t.after(() => cancelSwitch());
+	const { f, seams } = switchSeams();
+	const run = switchFlow("17", "15", seams);
+	f.getProgress(10e6, 300e6);
+	f.saveProgress(0.3);
+	cancelSwitch();
+	assert.equal(progressNow(), null, "the dialog closes");
+	assert.equal(f.signal?.aborted, true, "the early download stops");
+	f.saveProgress(0.8);
+	assert.equal(progressNow(), null, "the save's progress does not open it again");
+	f.saveEnd("saved");
+	assert.equal(await run, "cancelled", "the save ran to its end");
+	assert.deepEqual(f.calls, [], "no switch");
+	assert.equal(progressNow(), null);
+});
+
+test("switchFlow: Switch now, once the phone is saved, stops the early download and switches", async (t) => {
+	t.after(() => cancelSwitch());
+	const { f, seams } = switchSeams();
+	const run = switchFlow("17", "16", seams);
+	f.getProgress(40e6, 300e6);
+	f.saveProgress(0.5);
+	assert.equal(switchView(progressNow()!).now, false, "only Cancel while the save runs");
+	switchNow();
+	assert.equal(f.signal?.aborted, false, "Switch now does nothing before the save is done");
+	f.saveEnd("saved");
+	await settled();
+	let v = switchView(progressNow()!);
+	assert.equal(v.now, true, "the save is done and the download still runs");
+	assert.deepEqual(f.calls, []);
+	switchNow();
+	assert.equal(f.signal?.aborted, true, "the early download stops (what it stored stays)");
+	assert.equal(await run, "switched");
+	assert.deepEqual(f.calls, ["go"]);
+	v = switchView(progressNow()!);
+	assert.equal(v.now, false);
+	assert.equal(v.title, "Opening Android 16…");
+	assert.deepEqual([rowText(v.get), v.get.bar], ["Getting Android 16 ready… after the switch", null]);
+	// A download that ended before the save leaves only Cancel to the end.
+	cancelSwitch();
+	const done = switchSeams();
+	const quick = switchFlow("17", "16", done.seams);
+	done.f.getEnd("done");
+	await settled();
+	assert.equal(switchView(progressNow()!).now, false, "the save still runs");
+	done.f.saveEnd("saved");
+	assert.equal(await quick, "switched");
+	assert.equal(switchView(progressNow()!).now, false);
+});
+
+test("switchFlow: Cancel after the save is done still switches nothing", async (t) => {
+	t.after(() => cancelSwitch());
+	const { f, seams } = switchSeams();
+	const run = switchFlow("17", "16", seams);
+	f.saveEnd("saved");
+	await settled();
+	assert.equal(switchView(progressNow()!).now, true);
+	cancelSwitch();
+	assert.equal(progressNow(), null, "the dialog closes");
+	assert.equal(f.signal?.aborted, true, "the early download stops");
+	assert.equal(await run, "cancelled");
+	assert.deepEqual(f.calls, [], "no switch");
+	switchNow();
+	assert.deepEqual(f.calls, [], "Switch now after Cancel does nothing");
+});
+
+test("switchFlow: a refused save does not switch", async (t) => {
+	t.after(() => cancelSwitch());
+	const { f, seams } = switchSeams();
+	const run = switchFlow("17", "16", seams);
+	f.getProgress(10e6, 300e6);
+	f.saveEnd("refused");
+	assert.equal(await run, "unsaved");
+	assert.equal(f.signal?.aborted, true, "the early download stops");
+	assert.deepEqual(f.calls, []);
+	assert.equal(progressNow(), null, "the dialog closes; the save's status line says why");
+});
+
+test("switchFlow: a switch that is held (a write of the saved phone, a share) closes the dialog", async (t) => {
+	t.after(() => cancelSwitch());
+	const { f, seams } = switchSeams(false);
+	const run = switchFlow("17", "16", seams);
+	f.getEnd("done");
+	f.saveEnd("saved");
+	assert.equal(await run, "held");
+	assert.deepEqual(f.calls, ["go"]);
+	assert.equal(progressNow(), null);
+});

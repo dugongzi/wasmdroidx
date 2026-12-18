@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Aditya Salunkhe
+# Android 15's part of the image's init (zz-kw-android.rc is the family's).
+
+# GLES 3.0, what the host's renderer gives (WebGL2): set before the vendor's init.virtio.rc sets 3.2 on a later
+# property trigger, which then does nothing (ro.).
+on early-init
+    setprop ro.opengles.version 196608
+    # 15's MediaProvider fails a file's create or open when FUSE passthrough fails (this kernel's needs CAP_SYS_ADMIN)
+    setprop persist.sys.fuse.passthrough.enable false
+
+# 15's init.rc turns memfd off at post-fs-data and the kernel has no ashmem device: on again (this action runs after
+# init.rc's), or system_server stops at its first shared memory.
+on post-fs-data
+    setprop sys.use_memfd true
+
+# No vendor.dlkm_loader here: init refuses a system .rc's override of a vendor service, and 15's loader (init.virt.rc)
+# finds no modules and exits 0.

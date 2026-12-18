@@ -1,0 +1,753 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Aditya Salunkhe
+// The android page's UI state: one store (store.ts createStore) that android.ts feeds through the setters below and
+// the page's components (components/android/) read with useAndroidUi. android.ts keeps its own records (state,
+// marks, facts: window.android) and the DOM properties it sets by id (.disabled of #row-back, #row-home, #row-apps,
+// #row-apk, #row-off, #sync and #stop, .hidden of #save; #cpus's options, value and disabled; .onclick of #row-save,
+// #row-download and #row-share): React renders those elements once (#cpus disabled and #save hidden at first) and never
+// writes those properties again, so a render never undoes a write of android.ts. Save my phone (#row-save) is the
+// store's: shown with canSave, disabled once the session ended, aria-disabled while a save runs (its focus stays;
+// android.ts ignores its clicks then). A share's cards (share, receive)
+// and its questions are android.ts's to set, and their buttons its to wire; a share that sends holds a reload
+// (reloadWith: SHARE_HOLDS).
+// The browser's saved phone (savedPhone), the welcome card (welcome) and the update or gone card (oldSave) are
+// android.ts's to set; their buttons (#continue-saved, #start-new, #delete-saved, #continue-old, #start-latest,
+// #delete-gone) are wired by android.ts too, and so are the downloads of a saved phone (#row-download, #saved-download,
+// #room-download, #download-first) and Load from file (#load-file, canLoad, loading, loadNote, loadRelease).
+// The files portal's state (portal, hud, files*) is files-flow.ts's to set during a transfer; the portal's idle open and
+// close are the page's (openPortal, closePortal), and its controls call files-flow.ts through filesApi().
+// The root terminal's state (term) is its session's (android-term.ts termSession, through uiTerm); the components reach
+// the session through termApi, and setLayout tells it of a change of layout.
+// The visit's Android version and the versions the page serves (android, versions) are android.ts's to set (uiAndroid);
+// the switch (AndroidSwitch.tsx) picks another through chooseAndroid, its question (androidAsk) first while a phone
+// runs, and a pick reloads the page on that version (pickAndroid). The question's Save and switch is android.ts's to wire;
+// its dialog (switchProgress) is switchFlow's.
+import { useSyncExternalStore } from "react";
+import type { SharedFile } from "./android-files.ts";
+import { chooseLayout, type Size } from "./android-layout.ts";
+import type { PrefetchOutcome } from "./android-prefetch-version.ts";
+import type { TermApi } from "./android-term.ts";
+import type { Shown, ThemePref, watchTheme } from "./android-theme.ts";
+import { CPUS_KEY } from "./android-manifest.ts";
+import { ANDROID_KEY, DEFAULT_ANDROID, oneSet, type AndroidVersion } from "./android-versions.ts";
+import { releaseHref, type Release, type SaveChoice } from "./releases.ts";
+import type { GetState, SendState } from "./share.ts";
+import { createStore } from "./store.ts";
+import { reloadFor, type Next } from "./wasmdroid-delete.ts";
+import { NEWS_SEEN_KEY, hasNews } from "./wasmdroid-news.ts";
+import { relayRow, withoutWisp, type RelayAt, type RelayChoice, type RelayUse } from "./wasmdroid-relay.ts";
+import {
+	AFTER_SWITCH, MB, SAVE_HOLDS, SAVING_LABEL, SHARE_HOLDS, WHATS_NEW, gettingRow, openingTitle, readyRow, savedRow, savingRow, switchingTitle, type FilesTab, type Kept,
+} from "./wasmdroid-text.ts";
+import type { Circle, Res } from "./wasmdroid-visit.ts";
+import { LOCAL_RUN, RES_KEY, localRelayHost } from "./wasmdroid.ts";
+
+/**
+ * The browser's saved phone, once read (PhoneSlot.read): when it was made (ISO), its size in bytes, its CPUs and screen,
+ * its Android version (the visit's); `mine`: this page continues it (its build is this page's); `slower`: the cores line
+ * (coresNote) when this computer has fewer cores than its CPUs.
+ */
+export type SavedPhone = { made: string; bytes: number; cpus: number; width: number; height: number; android: AndroidVersion; mine: boolean; slower: string | null };
+
+/**
+ * A toast: it goes after TOAST_MS; `stay`: an end or a refusal to read, until a press on the phone (uiPhonePress),
+ * STAY_MS or the next toast; `progress`: a stage of a long action (a Save), until the next toast.
+ */
+export type Toast = { msg: string; stay?: true; progress?: true };
+
+/** A report as the two links that open the visitor's mail app, or Gmail, with its text filled in. */
+export type ReportLinks = { mailto: string; gmail: string };
+
+/** The root terminal's two shapes (android-term.ts): a pty in the panel on wide pages, the line console on stacked ones. */
+export type TermShape = "pty" | "line";
+/** A line of the line console: a command as typed (after its prompt), the shell's output, or the page's own note. */
+export type ConsoleLine = { readonly id: number; readonly kind: "cmd" | "out" | "note"; readonly text: string };
+/** The root terminal as the page shows it: its session's state (termSession keeps it) and whether it shows. */
+export interface TermUi {
+	/** A machine runs that a shell can start in (termSession's ready). */
+	ready: boolean;
+	/** The panel or the sheet shows (showTerm, hideTerm). */
+	shown: boolean;
+	/** The shape of the session, once one started. */
+	shape: TermShape | null;
+	state: "none" | "opening" | "open" | "ended";
+	/** Why the session ended or did not start (termEndText, termFailed), else null. */
+	note: string | null;
+	/** The console: a command runs (Stop shows), and the shell's folder (its prompt's). */
+	running: boolean;
+	cwd: string;
+	/** The console's lines (ConsoleFeed), at most once a frame. */
+	lines: readonly ConsoleLine[];
+	/** Ctrl is latched for the next key or typed character. */
+	ctrl: boolean;
+}
+/** No terminal yet. */
+export const TERM_NONE: TermUi = { ready: false, shown: false, shape: null, state: "none", note: null, running: false, cwd: "/", lines: [], ctrl: false };
+
+/** The sender's share card: the save for it, the share's own states, its end (`copy`: the save's `made`, for Download a copy). */
+export type ShareUi = { stage: "saving" } | SendState | { stage: "sent"; bytes: number; ms: number } | { stage: "ended"; text: string; copy?: string };
+/** The receiver's card: the share's own states, or its end. */
+export type ReceiveUi = GetState | { stage: "ended"; text: string };
+
+/**
+ * The files portal: closed; open and idle (by the Add files tile, or by a file drag over the page; `over`: the drag is
+ * on the portal); files going in (the move's step, and the card of the i-th file of n: its name, size and the bytes
+ * sent of it; `ring`: the progress ring shows) or a Save going out (its step and the name it is saved under). A
+ * transfer runs exactly while the portal is `in` or `out` (files-flow.ts transferring()).
+ */
+export type PortalUi =
+	| { kind: "closed" }
+	| { kind: "open"; by: "tile" | "drag"; over: boolean }
+	| { kind: "in"; step: "suck" | "send" | "beam" | "close"; name: string; size: number; i: number; n: number; got: number; ring: boolean }
+	| { kind: "out"; step: "read" | "fly" | "close"; name: string };
+/** The message after a transfer: hudText's words, on the phone's screen or over the stage, its step, and an id for each new one. */
+export type HudUi = { title: string; line: string; tap: boolean; tone: "ok" | "warn"; where: "phone" | "stage"; step: "open" | "show" | "end"; id: number };
+/**
+ * One tab's files: being read, the answer (newest first; `more`: older files left out; `room`: the bytes files can
+ * still take, the phone's free room less FILES_MARGIN, null when unknown; `guestNow`: the guest's clock in seconds;
+ * `at`: Date.now() of the answer), or why it could not be read.
+ */
+export type FilesListUi =
+	| { tab: FilesTab; state: "reading" }
+	| { tab: FilesTab; state: "ok"; files: readonly SharedFile[]; more: number; room: number | null; guestNow: number; at: number }
+	| { tab: FilesTab; state: "error"; why: string };
+/** What the files portal's controls call (files-flow.ts filesFlow; android.ts sets it with setFilesApi). */
+export interface FilesApi {
+	/** Files into the phone's Download folder (`folders`: folders dropped with them, refused). */
+	take(files: readonly File[], folders: number, via: "drop" | "portal" | "pick"): void;
+	/** Ends the files going in; the ones landed stay. */
+	cancel(): void;
+	/** Reads a tab's files into filesList. */
+	list(tab: FilesTab): void;
+	/** Saves one listed file to the computer. */
+	save(f: SharedFile): void;
+	/** Saves the open tab's listed files as one .zip. */
+	saveAll(): void;
+	/** The HUD's tap: Download opens on the phone, then the HUD goes. */
+	openDownloads(): void;
+}
+
+export interface AndroidUi {
+	/** The status lines, a copy of android.ts's state (uiStatus: at most one a frame). */
+	status: Record<string, string>;
+	/** The toast (uiToast). */
+	toast: Toast | null;
+	/** The sheet open over the page, if any. */
+	sheet: "about" | "details" | "whatsnew" | "relay" | null;
+	/** The element About opens at (the relay guide's way back), else null: About opens at its top. */
+	aboutAt: string | null;
+	/** The relay guide was opened from About: its Close goes back there (openRelayGuide). */
+	relayBack: boolean;
+	/** What's new has an entry this browser has not read: the brand row's dot (wasmdroid-news.ts); read when the store is made. */
+	news: boolean;
+	/** The settings popover is open, and its Advanced part. */
+	popover: boolean;
+	advanced: boolean;
+	/** Install APK's label and progress while an install runs (the share of its bytes sent; null while none are), else null. */
+	apkBusy: { label: string; progress: number | null } | null;
+	/** Why Android does not run on this visit: a card among the notices (Page.tsx Notes). */
+	error: { title: string; msg: string } | null;
+	/** A Save's files, as links to download (again). */
+	saved: Array<{ name: string; url: string; mib: number }> | null;
+	/** A restore whose screen failed its check: why, and the link that boots fresh. */
+	fresh: { why: string; href: string } | null;
+	/** What runs (a fresh boot, a restore, nothing), in a sentence. */
+	what: string;
+	/** The session's CPU count, once known. */
+	cpus: number | null;
+	/** The CPU question (askCpus) while it is open: the count asked for, its text, and its answer. */
+	cpuAsk: { n: number; text: string; resolve: (ok: boolean) => void } | null;
+	/** Restart Android's question (RestartQuestion.tsx) while it is open: for Restart Android, or (`res`) for a change of the running phone's screen. */
+	restartAsk: { res?: Res } | null;
+	/** The session ended: a Save ended it, or the machine stopped (Off, Stop, a failure). */
+	ended: boolean;
+	/** The theme the page shows (android-theme.ts), and the visitor's choice of it (Look). */
+	theme: Shown;
+	look: ThemePref;
+	/** The landing's circle, and what the ready state's files are kept as. */
+	circle: Circle;
+	kept: Kept | null;
+	/** The screen size chosen, and whether the site serves 1440p (the switch shows only then). */
+	res: Res;
+	has1440: boolean;
+	/** The screen size the running phone has (Start sets it; `res` may change after, for the next visit), else null. */
+	ran: Res | null;
+	/** The landing (the column's words, the circle in the screen) or the running phone (the column's panel, the row). */
+	phase: "landing" | "phone";
+	/** The phone beside the column ("wide", the column `column` px wide) or above it ("stack"); setLayout. */
+	layout: "wide" | "stack";
+	column: number;
+	/**
+	 * The links of the report to the site's contact (reportLinks): a visit that cannot run shows them; the panel's Report
+	 * a problem makes them at its click.
+	 */
+	report: ReportLinks | null;
+	/** The same, for the notice that the last visit stopped while Android was starting (landing only). */
+	lastStopped: ReportLinks | null;
+	/** The last-stopped notice's links are still being made (a HEAD is pending): the low-memory warning waits. */
+	lastStoppedPending: boolean;
+	/** The Delete question that is open (circle or Settings), else null. */
+	confirmDelete: "circle" | "settings" | null;
+	/** The browser refused the page's storage, so Delete or Restart cannot run. */
+	noStorage: boolean;
+	/** "Will my app work?" (ApkPanel.tsx) is open. */
+	apkPanel: boolean;
+	/** The page's link as text to copy by hand, after Copy link could not write it to the clipboard (copyLink). */
+	copyText: string | null;
+	/** The phone's internet as android.ts knows it (setNet): "off" without a Wisp server or while none answers; null: unknown (also once its connection closed). */
+	net: "on" | "off" | null;
+	/**
+	 * The relay (uiRelay, at load): the one in use (wasmdroid-relay.ts relayFor), the choice stored now (uiRelayStored,
+	 * uiRelayChosen) and what relayFor took besides it (at.param: the address's ?wisp=, null once a choice made here
+	 * took it off); null until android.ts has read it.
+	 */
+	relay: { use: RelayUse; stored: RelayChoice; at: RelayAt } | null;
+	/** performance.now() when the phone became touchable; null before that and once it stopped (setRunningSince). */
+	runningSince: number | null;
+	/** Bytes this visit downloads before Start, kernel included (setDownloadTotal); null until android.ts knows them. */
+	downloadTotal: number | null;
+	/**
+	 * The image's pieces the running phone gets in the background (uiPieces): their bytes and how many are in, the stored
+	 * ones counted; `done` once all are in (or none was left to get); `network`: none comes and the phone reads the image
+	 * from the server (no stored front, a fresh boot with pieces left, a refused front). Null before they are planned, at
+	 * touchable.
+	 */
+	pieces: { got: number; total: number; done: boolean; network?: true } | null;
+	/** Save my phone is offered (a snapshot session runs: uiCanSave), a save of it runs (uiSaving), and the share of its bytes made (0 from its start). */
+	canSave: boolean;
+	saving: boolean;
+	saveProgress: number | null;
+	/** The card after a save (SaveCards.tsx): the save's size in bytes and when it was made (ISO); null: none, or Not now. */
+	savedCard: { bytes: number; made: string } | null;
+	/** A save refused for want of room: the browser's free bytes and the bytes it needs (roomLine), until the next save. */
+	saveRoom: { free: number; need: number } | null;
+	/** The room line's copy, as a link to take it by hand (its Blob URL, which android.ts revokes), until the next save. */
+	copyFile: { name: string; url: string; bytes: number } | null;
+	/**
+	 * The question before a save that replaces another phone's save (askReplace) while it is open: when that one was
+	 * saved (null: unknown), its version when it is not the visit's (null: the visit's), and its answer.
+	 */
+	replaceAsk: { when: string | null; android: AndroidVersion | null; resolve: (ok: boolean) => void } | null;
+	/** The browser's saved phone, of any build (Delete names it), else null; once android.ts has read it, and after each save. */
+	savedPhone: SavedPhone | null;
+	/**
+	 * A saved phone this page cannot read (saved-phone.ts Unreadable: what could be read of it), else null: the landing's
+	 * card says so and offers Delete save, Delete names it, and a save or a loaded file asks before it replaces it.
+	 */
+	unreadableSave: { release: string | null; made: string | null } | null;
+	/** The welcome card shows (a saved phone this page continues, on a landing that waits for the visitor): `note` says why the last Continue failed, or that another tab holds the save. */
+	welcome: { note: string | null } | null;
+	/**
+	 * The update card (a saved phone of another kept release's build: `choice` names it and the latest, `here` whether
+	 * this page is the latest) or the gone card (no kept release runs it), on the landing; `note`: why Delete save failed.
+	 */
+	oldSave: { choice: Exclude<SaveChoice, { kind: "continue" }>; here: boolean; note: string | null } | null;
+	/** Delete save's question (askDeleteSave) while it is open: its answer. */
+	deleteSaveAsk: { resolve: (ok: boolean) => void } | null;
+	/** Load from file (Landing.tsx) may run (a visit that waits for Start), one runs, and why the last file was not loaded (with its release's page, when another kept release runs it). */
+	canLoad: boolean;
+	loading: boolean;
+	loadNote: string | null;
+	loadRelease: Pick<Release, "id" | "path"> | null;
+	/** The sender's share card and the receiver's card (null: none). */
+	share: ShareUi | null;
+	receive: ReceiveUi | null;
+	/** The question before a share (askShare), and the receiver's question about the running phone (askReceiveRunning), while open. */
+	shareAsk: { resolve(ok: boolean): void } | null;
+	receiveAsk: { resolve(a: "download" | "nosave" | null): void } | null;
+	/** The files portal (PortalUi) and the message after a transfer (HudUi), else null. */
+	portal: PortalUi;
+	hud: HudUi | null;
+	/** The Files panel or sheet is open, on this tab, with this list (null: not read yet). */
+	filesOpen: boolean;
+	filesTab: FilesTab;
+	filesList: FilesListUi | null;
+	/** Add files' label while files go in ("Sending 42%"), else null. */
+	filesTile: string | null;
+	/** The path a Save reads now (Save all: each in turn), else null. */
+	filesSaving: string | null;
+	/** The root terminal (TermUi). */
+	term: TermUi;
+	/** The visit's Android version, the versions the page serves (ascending), and the landing's Screen note for them (setNote; null: none). */
+	android: AndroidVersion;
+	versions: readonly AndroidVersion[];
+	freshNote: string | null;
+	/** The other served versions whose saved phone the browser keeps (the landing's line under the Android switch), ascending. */
+	otherSaves: readonly AndroidVersion[];
+	/** The version question (AndroidQuestion.tsx) while it is open: the version picked while a phone runs. */
+	androidAsk: AndroidVersion | null;
+	/** Save and switch's dialog (switchFlow) while it is open, else null. */
+	switchProgress: SwitchProgress | null;
+}
+
+/**
+ * Save and switch from `from` to `to`: the save's share made (null: no number) and its end, and the early download of
+ * `to`'s files (prefetchVersion): its bytes and its state.
+ */
+export type SwitchProgress = {
+	to: AndroidVersion;
+	from: AndroidVersion;
+	save: { fraction: number | null; done: boolean };
+	get: { got: number; total: number; state: "running" | PrefetchOutcome };
+};
+
+export const androidUi = createStore<AndroidUi>({
+	status: {}, toast: null, sheet: null, aboutAt: null, relayBack: false, news: hasNews(() => localStorage.getItem(NEWS_SEEN_KEY), WHATS_NEW[0]!.date), popover: false, advanced: false, apkBusy: null, error: null, saved: null, fresh: null,
+	what: "", cpus: null, cpuAsk: null, restartAsk: null, ended: false, theme: "dark", look: "auto",
+	circle: { kind: "checking" }, kept: null, res: "1080", ran: null, has1440: false, phase: "landing", apkPanel: false, confirmDelete: null, noStorage: false, report: null, lastStopped: null, lastStoppedPending: false,
+	copyText: null, layout: "stack", column: 0, net: null, relay: null, runningSince: null, downloadTotal: null, pieces: null,
+	canSave: false, saving: false, saveProgress: null, savedCard: null, saveRoom: null, copyFile: null, replaceAsk: null, savedPhone: null, unreadableSave: null, welcome: null, oldSave: null, deleteSaveAsk: null,
+	canLoad: false, loading: false, loadNote: null, loadRelease: null,
+	share: null, receive: null, shareAsk: null, receiveAsk: null, term: TERM_NONE,
+	portal: { kind: "closed" }, hud: null, filesOpen: false, filesTab: "Download", filesList: null, filesTile: null, filesSaving: null,
+	android: DEFAULT_ANDROID, versions: [DEFAULT_ANDROID], freshNote: null, otherSaves: [], androidAsk: null, switchProgress: null,
+});
+
+/** A field of the page's UI state; the component re-renders when it changes. */
+export function useAndroidUi<U>(select: (s: AndroidUi) => U): U {
+	return useSyncExternalStore(androidUi.subscribe, () => select(androidUi.get()));
+}
+
+type ThemeWatch = ReturnType<typeof watchTheme>;
+/** The page's theme (watchTheme), which android-main.tsx starts before the first render (uiTheme). */
+export let pageTheme: ThemeWatch;
+/** Keeps the page's theme as pageTheme, the theme it shows and the choice in the store. */
+export function uiTheme(t: ThemeWatch) {
+	pageTheme = t;
+	androidUi.set({ theme: t.shown(), look: t.pref() });
+}
+/** Calls `f` whenever the shown theme or the choice changes (a new choice can keep the theme: Dark on a dark computer). */
+export function onTheme(f: (shown: Shown) => void) {
+	let { theme, look } = androidUi.get();
+	androidUi.subscribe(() => {
+		const now = androidUi.get();
+		if (now.theme === theme && now.look === look) return;
+		({ theme, look } = now);
+		f(theme);
+	});
+}
+
+/** The next frame's callback (a timer where there are no frames, as in a unit test). */
+const nextFrame: (f: () => void) => unknown = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f) => setTimeout(f, 16);
+let statusQueued: Record<string, string> | null = null;
+/**
+ * The status lines (`state`, android.ts's record), copied into the store at the next frame: a run of lines (a
+ * restore's decode writes one per 32 MiB, on the thread that decodes) costs one copy and one render.
+ */
+export function uiStatus(state: Record<string, string>) {
+	const queued = statusQueued !== null;
+	statusQueued = state;
+	if (queued) return;
+	nextFrame(() => {
+		const s = statusQueued!;
+		statusQueued = null;
+		androidUi.set({ status: { ...s } });
+	});
+}
+export const setCircle = (circle: Circle) => androidUi.set({ circle });
+export const setKept = (kept: Kept | null) => androidUi.set({ kept });
+export const setRes = (res: Res) => androidUi.set({ res });
+export const setRan = (ran: Res | null) => androidUi.set({ ran });
+export const setHas1440 = (has1440: boolean) => androidUi.set({ has1440 });
+export const setPhase = (phase: AndroidUi["phase"]) => androidUi.set({ phase });
+/**
+ * The layout for the window `win` and the phone's screen (android-layout.ts chooseLayout), set only when it changes. A
+ * wide page has no popover (its panel shows all), so one left open closes; a page that turns stacked closes an idle
+ * portal (a transfer's stays). A change of layout hides the terminal (each layout has its own) in the same change,
+ * then tells its session (layoutChanged).
+ */
+export function setLayout(win: Size, screen: Size) {
+	const { layout, column } = chooseLayout(win, screen);
+	const now = androidUi.get();
+	if (now.layout === layout && now.column === column) return;
+	const crossed = now.layout !== layout;
+	const idle = layout === "stack" && now.layout === "wide" && now.portal.kind === "open";
+	androidUi.set({
+		layout, column, ...(layout === "wide" ? { popover: false } : {}), ...(idle ? { portal: CLOSED } : {}),
+		...(crossed && now.term.shown ? { term: { ...now.term, shown: false } } : {}),
+	});
+	if (crossed) termApi()?.layoutChanged(layout);
+}
+export const setNet = (net: AndroidUi["net"]) => androidUi.set({ net });
+/** The visit's relay, the choice read at load and what relayFor took besides it (android.ts, once). */
+export const uiRelay = (use: RelayUse, choice: RelayChoice, at: RelayAt) => androidUi.set({ relay: { use, stored: choice, at } });
+/** A choice another tab stored; nothing before android.ts read the relay. */
+export const uiRelayStored = (stored: RelayChoice) => androidUi.set((s) => (s.relay ? { relay: { ...s.relay, stored } } : {}));
+/** A choice made on this page (the Internet group, the no-answer notice): ?wisp= leaves the address, so Restart runs the choice. */
+export function uiRelayChosen(stored: RelayChoice) {
+	if (new URL(location.href).searchParams.has("wisp")) history.replaceState(history.state, "", withoutWisp(location.href));
+	androidUi.set((s) => (s.relay ? { relay: { ...s.relay, stored, at: { ...s.relay.at, param: null } } } : {}));
+}
+/** What the Internet group shows is not the relay in use: it applies when Android restarts. */
+export const relayPending = (s: AndroidUi): boolean => !!s.relay && relayRow(s.relay.use, s.relay.stored, s.relay.at).pending;
+/** The relay in use; before android.ts set it, a local build's own relay, else wasmdroid's. */
+export const relayUseOf = (s: AndroidUi): RelayUse => s.relay?.use ?? beforeRelay();
+const OURS_USE: RelayUse = { kind: "ours" };
+let localUse: RelayUse | null = null;
+/** The relay before android.ts set one; the same object each time, so a component selecting it does not re-render forever. */
+function beforeRelay(): RelayUse {
+	if (!LOCAL_RUN) return OURS_USE;
+	const host = localRelayHost(__KW_WISP__, location.host);
+	if (localUse?.kind !== "local" || localUse.host !== host) localUse = { kind: "local", host };
+	return localUse;
+}
+/** Opens the relay guide (RelaySheet.tsx), closing the popover; opened from About, its Close goes back to About. */
+export const openRelayGuide = () => androidUi.set({ popover: false, sheet: "relay", relayBack: androidUi.get().sheet === "about" });
+/** Closes the relay guide: back to About at its relay line when About opened it. */
+export const closeRelayGuide = () =>
+	androidUi.set(androidUi.get().relayBack ? { sheet: "about", aboutAt: "about-relay", relayBack: false } : { sheet: null, relayBack: false });
+export const setDownloadTotal = (downloadTotal: number | null) => androidUi.set({ downloadTotal });
+export const setRunningSince = (runningSince: number | null) => androidUi.set({ runningSince });
+export const uiPieces = (pieces: AndroidUi["pieces"]) => androidUi.set({ pieces });
+/**
+ * Sets the flag for `next` and reloads (wasmdroid-delete.ts); where the browser refuses the page's storage, shows NO_STORAGE
+ * instead. While a save runs, a file loads or a share is received into the browser it reloads nothing: the toast says
+ * to wait (SAVE_HOLDS); while a share sends the phone (shareRuns), SHARE_HOLDS.
+ */
+export function reloadWith(next: Next) {
+	if (writesSaved()) return uiToast({ msg: SAVE_HOLDS, stay: true });
+	if (shareRuns()) return uiToast({ msg: SHARE_HOLDS, stay: true });
+	let ok: boolean;
+	try {
+		ok = reloadFor(next, sessionStorage, localStorage, () => location.reload());
+	} catch {
+		ok = false;
+	}
+	if (!ok) androidUi.set({ noStorage: true });
+}
+/** Opens or closes "Will my app work?": a failed install opens it. */
+export const uiApkPanel = (open: boolean) => androidUi.set({ apkPanel: open });
+export const uiReport = (report: ReportLinks | null) => androidUi.set({ report });
+export const uiLastStopped = (lastStopped: ReportLinks | null) => androidUi.set({ lastStopped });
+export const uiLastStoppedPending = (lastStoppedPending: boolean) => androidUi.set({ lastStoppedPending });
+export const uiWhat = (text: string) => androidUi.set({ what: text });
+export const uiError = (title: string, msg: string) => androidUi.set({ error: { title, msg } });
+export const uiFresh = (why: string, href: string) => androidUi.set({ fresh: { why, href } });
+export const uiSaved = (files: AndroidUi["saved"]) => androidUi.set({ saved: files });
+export const uiEnded = () => androidUi.set({ ended: true });
+export const uiCpus = (n: number) => androidUi.set({ cpus: n });
+export const uiApkBusy = (busy: boolean, label: string, progress: number | null = null) => androidUi.set({ apkBusy: busy ? { label, progress } : null });
+export const uiCanSave = (canSave: boolean) => androidUi.set({ canSave });
+export const uiSaving = (saving: boolean) => androidUi.set({ saving, saveProgress: saving ? 0 : null });
+export const uiSaveProgress = (saveProgress: number | null) => androidUi.set({ saveProgress });
+/** A busy tile's label over its starfield (Starfield.tsx): its words, and the share done as a whole percentage, or null for none. */
+export type BusyLabel = { text: string; pct: string | null };
+/** A share (0 to 1) as a whole percentage, rounded down. */
+const percent = (progress: number) => Math.min(100, Math.max(0, Math.floor(progress * 100 + 1e-9)));
+const busyLabel = (text: string, progress: number | null): BusyLabel => ({ text, pct: progress === null ? null : `${percent(progress)}%` });
+/** A labelled starfield bar's progressbar attributes (Starfield.tsx): its share as 0 to 100, none while it has no number. */
+export const barAria = (label: string, value: number | null, done = false) => ({
+	role: "progressbar" as const, "aria-label": label, "aria-valuemin": 0, "aria-valuemax": 100,
+	...(done ? { "aria-valuenow": 100 } : value === null ? {} : { "aria-valuenow": percent(value) }),
+});
+/** Install APK's label while an install runs ("Installing… 40%", no number while Android installs), else null: its own. */
+export const apkLabel = (apkBusy: AndroidUi["apkBusy"]) => (apkBusy ? busyLabel(apkBusy.label, apkBusy.progress) : null);
+/** Save my phone's label while a save runs ("Saving… 60%"), else null: its own. */
+export const saveLabel = (saving: boolean, progress: number | null) => (saving ? busyLabel(SAVING_LABEL, progress) : null);
+export const uiSavedCard = (savedCard: AndroidUi["savedCard"]) => androidUi.set({ savedCard });
+export const uiSaveRoom = (saveRoom: AndroidUi["saveRoom"]) => androidUi.set({ saveRoom });
+export const uiCopyFile = (copyFile: AndroidUi["copyFile"]) => androidUi.set({ copyFile });
+export const uiSavedPhone = (savedPhone: SavedPhone | null) => androidUi.set({ savedPhone });
+export const uiUnreadable = (unreadableSave: AndroidUi["unreadableSave"]) => androidUi.set({ unreadableSave });
+/** A share's card that still sends (not sent, not ended), and a receive that still runs (not ended). */
+const sends = (share: ShareUi | null) => !!share && share.stage !== "sent" && share.stage !== "ended";
+const arrives = (receive: ReceiveUi | null) => !!receive && receive.stage !== "ended";
+/** A save runs, a file loads, or a share is received: what writes the saved phone, which a reload or the machine's end would cut short. */
+export const writesSaved = () => {
+	const { saving, loading, receive } = androidUi.get();
+	return saving || loading || arrives(receive);
+};
+/** A share sends the phone (its save, waiting, the words or the parts): Restart and a reload wait; Off never does. */
+export const shareRuns = () => sends(androidUi.get().share);
+export const uiShare = (share: ShareUi | null) => androidUi.set({ share });
+/** The visit's version, the served versions and the Screen note (android.ts, once). */
+export const uiAndroid = (a: Pick<AndroidUi, "android" | "versions" | "freshNote">) => androidUi.set(a);
+/** The other served versions' saved phones (android.ts, once it has read them). */
+export const uiOtherSaves = (otherSaves: readonly AndroidVersion[]) => androidUi.set({ otherSaves });
+/** The Android switch is off while a share is pending (shareRuns) or one arrives. */
+export const switchOff = (s: AndroidUi) => sends(s.share) || arrives(s.receive);
+/** What a version switch's link leaves out: a CPU count the other version may have no set of, and a start or restore the visitor did not press. */
+export const SWITCH_DROPS: readonly string[] = ["cpus", "fresh", "start", "restore"];
+/**
+ * Picks Android `v` for this browser: unless it is the visit's or a write of the saved phone runs (`writing`), it is
+ * stored, a version with one set at that set's screen and CPUs (oneSet: 15's and 16's 1440p, 4), and `href` reloads
+ * with android=v, the rest kept but SWITCH_DROPS.
+ */
+export function pickAndroid(v: AndroidVersion, seams: { local: Pick<Storage, "setItem">; reload: (href: string) => void; href: string; writing: () => boolean }): boolean {
+	if (v === androidUi.get().android || seams.writing()) return false;
+	try {
+		seams.local.setItem(ANDROID_KEY, v);
+		const set = oneSet(v);
+		if (set) {
+			seams.local.setItem(RES_KEY, set.res);
+			seams.local.setItem(CPUS_KEY, set.cpus);
+		}
+	} catch {
+		// Not kept: ?android= still runs the version, at the stored (or default) screen and CPUs.
+	}
+	const u = new URL(seams.href);
+	seams.reload(releaseHref(u.pathname, u.search, v, SWITCH_DROPS));
+	return true;
+}
+/** A pick on this page: held as reloadWith holds a reload (SAVE_HOLDS, SHARE_HOLDS); false when nothing reloads. */
+export function switchAndroid(v: AndroidVersion): boolean {
+	const holds = writesSaved() ? SAVE_HOLDS : shareRuns() ? SHARE_HOLDS : null;
+	if (holds) {
+		uiToast({ msg: holds, stay: true });
+		return false;
+	}
+	// Storage is touched inside the pick's try: a browser that refuses it throws on reading localStorage too.
+	return pickAndroid(v, { local: { setItem: (k, x) => localStorage.setItem(k, x) }, reload: (href) => location.assign(href), href: location.href, writing: writesSaved });
+}
+/** The switch's pick: the version question first while a phone runs (an ended session has none to lose), else the pick. */
+export function chooseAndroid(v: AndroidVersion) {
+	const s = androidUi.get();
+	if (v === s.android) return;
+	if (s.phase === "phone" && !s.ended) return androidUi.set({ androidAsk: v });
+	switchAndroid(v);
+}
+
+/** What Save and switch runs (switchFlow): the save, the early download of the picked version's files, and the switch. */
+export interface SwitchSeams {
+	/** The running phone's save, to its outcome ("saved" when saved); `onProgress`: its share made. */
+	save: (onProgress: (fraction: number | null) => void) => Promise<string>;
+	/** The early download (prefetchVersion), which `signal` stops. */
+	prefetch: (signal: AbortSignal, onProgress: (got: number, total: number) => void) => Promise<PrefetchOutcome>;
+	/** The switch (switchAndroid): false when nothing reloads. */
+	go: () => boolean;
+}
+/** The Save and switch that runs (its stop, and Switch now's stop of its download), else null. */
+let switching: { stop: AbortController; now: () => void } | null = null;
+/**
+ * Save and switch from `from` to `to`: the save and the early download start together, the dialog showing both
+ * (switchProgress). Once the phone is saved and the download is done, skipped or failed (the next page fetches what is
+ * left), or stopped by switchNow, the switch. A save that does not end saved stops the download and switches nothing;
+ * so does cancelSwitch, whose save goes on to its end.
+ */
+export async function switchFlow(from: AndroidVersion, to: AndroidVersion, seams: SwitchSeams): Promise<"switched" | "held" | "unsaved" | "cancelled"> {
+	switching?.stop.abort();
+	const stop = new AbortController(), getStop = new AbortController();
+	// The download stops with the whole flow, or alone at Switch now.
+	stop.signal.addEventListener("abort", () => getStop.abort(stop.signal.reason), { once: true });
+	const flow = { stop, now: () => getStop.abort(new Error("switch now")) };
+	switching = flow;
+	let p: SwitchProgress = { from, to, save: { fraction: 0, done: false }, get: { got: 0, total: 0, state: "running" } };
+	const show = (next: Partial<SwitchProgress>) => {
+		if (stop.signal.aborted) return;
+		p = { ...p, ...next };
+		androidUi.set({ switchProgress: p });
+	};
+	const close = () => {
+		stop.abort();
+		if (switching !== flow) return;
+		switching = null;
+		androidUi.set({ switchProgress: null });
+	};
+	show({});
+	const got = seams.prefetch(getStop.signal, (n, total) => {
+		// A new figure only: the bytes come a chunk at a time.
+		if (total === p.get.total && n !== total && MB(n) === MB(p.get.got)) return;
+		show({ get: { got: n, total, state: "running" } });
+	}).catch((): PrefetchOutcome => "failed").then((state) => show({ get: { ...p.get, state } }));
+	const saved = await seams.save((fraction) => show({ save: { fraction, done: false } })).catch(() => "failed");
+	if (stop.signal.aborted) return "cancelled";
+	if (saved !== "saved") {
+		close();
+		return "unsaved";
+	}
+	show({ save: { fraction: 1, done: true } });
+	await got;
+	if (stop.signal.aborted) return "cancelled";
+	if (seams.go()) return "switched";
+	close();
+	return "held";
+}
+/** Save and switch's Cancel (or Esc): the dialog closes and the early download stops (what it stored stays); nothing switches. */
+export function cancelSwitch() {
+	const flow = switching;
+	switching = null;
+	androidUi.set({ switchProgress: null });
+	flow?.stop.abort();
+}
+/** Save and switch's Switch now, once the phone is saved and the download still runs: the download stops (what it stored stays), then the switch. */
+export function switchNow() {
+	const p = androidUi.get().switchProgress;
+	if (p?.save.done && p.get.state === "running") switching?.now();
+}
+/** A row of Save and switch's dialog: its words, its figure, and its bar (Starfield's value and done), null: an empty bar. */
+export type SwitchRow = { name: string; fig: string; bar: { value: number | null; done: boolean } | null };
+/** The dialog's title (the opening once the save and the download ended), its two rows, and whether Switch now shows. */
+export function switchView(p: SwitchProgress): { title: string; save: SwitchRow; get: SwitchRow; now: boolean } {
+	const { save, get } = p;
+	const pct = busyLabel("", save.fraction).pct ?? "";
+	const mb = `${MB(get.got)} of ${MB(get.total)} MB`;
+	return {
+		now: save.done && get.state === "running",
+		title: save.done && get.state !== "running" ? openingTitle(p.to) : switchingTitle(p.to),
+		save: save.done ? { name: savedRow(p.from), fig: "100%", bar: { value: 1, done: true } } : { name: savingRow(p.from), fig: pct, bar: { value: save.fraction, done: false } },
+		get: get.state === "done" ? { name: readyRow(p.to), fig: mb, bar: { value: 1, done: true } }
+			: get.state === "running" ? { name: gettingRow(p.to), fig: get.total > 0 ? mb : "", bar: { value: get.total > 0 ? get.got / get.total : 0, done: false } }
+			: { name: gettingRow(p.to), fig: AFTER_SWITCH, bar: null },
+	};
+}
+export const uiReceive = (receive: ReceiveUi | null) => androidUi.set({ receive });
+export const uiWelcome = (welcome: AndroidUi["welcome"]) => androidUi.set({ welcome });
+export const uiOldSave = (oldSave: AndroidUi["oldSave"]) => androidUi.set({ oldSave });
+export const uiLoad = (load: Partial<Pick<AndroidUi, "canLoad" | "loading" | "loadNote" | "loadRelease">>) => androidUi.set(load);
+
+const CLOSED: PortalUi = { kind: "closed" };
+export const uiPortal = (portal: PortalUi) => androidUi.set({ portal });
+export const uiHud = (hud: HudUi | null) => androidUi.set({ hud });
+/** The Files fields; opening Files closes More's popover and hides the terminal (its shell runs on): one at a time. */
+export const uiFiles = (f: Partial<Pick<AndroidUi, "filesOpen" | "filesTab" | "filesList" | "filesTile" | "filesSaving">>) =>
+	androidUi.set((s) => (f.filesOpen ? { ...f, popover: false, ...(s.term.shown ? { term: { ...s.term, shown: false } } : {}) } : f));
+/**
+ * Opens the idle portal: by the tile, or by a file drag (`over`: the drag is on the portal). One a drag opened becomes
+ * the tile's when the tile opens it too. A transfer's portal is left as it is.
+ */
+export function openPortal(by: "tile" | "drag", over = false) {
+	const p = androidUi.get().portal;
+	if (p.kind === "closed") return uiPortal({ kind: "open", by, over });
+	if (p.kind !== "open") return;
+	const next = by === "tile" ? "tile" : p.by;
+	if (next !== p.by || over !== p.over) uiPortal({ kind: "open", by: next, over });
+}
+/** Closes the idle portal; with "drag" (the drag left the page) only one a drag opened, else it is no longer under the drag. Never a transfer's. */
+export function closePortal(by?: "tile" | "drag") {
+	const p = androidUi.get().portal;
+	if (p.kind !== "open") return;
+	if (by !== "drag" || p.by === "drag") return uiPortal(CLOSED);
+	if (p.over) uiPortal({ ...p, over: false });
+}
+let files: FilesApi | null = null;
+export const setFilesApi = (api: FilesApi) => {
+	files = api;
+};
+/** The files portal's controller, once android.ts made it. */
+export const filesApi = () => files;
+/** Files' controls (the tiles, the tabs, Save and Save all) are off: no phone runs, the session ended, or a save runs. */
+export const filesOff = (s: AndroidUi) => s.runningSince === null || s.ended || s.saving;
+/** Files chosen with the portal's picker go in; a stacked page's Files sheet closes (the wide page's panel stays). */
+export function filesPicked(chosen: readonly File[]) {
+	if (androidUi.get().layout === "stack") uiFiles({ filesOpen: false });
+	if (chosen.length) files?.take(chosen, 0, "pick");
+}
+
+/** Changes the terminal's state (termSession's `ui`). */
+export const uiTerm = (t: Partial<TermUi>) => androidUi.set((s) => ({ term: { ...s.term, ...t } }));
+/** The terminal's shape on a layout: the panel's pty on a wide page, the line console on a stacked one. */
+export const termShapeFor = (layout: AndroidUi["layout"]): TermShape => (layout === "wide" ? "pty" : "line");
+/**
+ * Opening the terminal starts a shell: none ran yet, or one of the other layout's shape opens or runs. After an end it
+ * starts none: the panel or the sheet shows why it ended, and New shell starts the next.
+ */
+export const termStartNeeded = (t: TermUi, layout: AndroidUi["layout"]) => t.state === "none" || (t.state !== "ended" && t.shape !== termShapeFor(layout));
+/** Shows the terminal; More's popover and Files close (one at a time). */
+export const showTerm = () => androidUi.set((s) => ({ term: { ...s.term, shown: true }, popover: false, filesOpen: false }));
+/** Hides the terminal; its session goes on. */
+export const hideTerm = () => uiTerm({ shown: false });
+/** Opens More's popover (its button, a share's joined step): Files closes and the terminal hides (one at a time). */
+export const openMore = () => androidUi.set((s) => ({ popover: true, filesOpen: false, ...(s.term.shown ? { term: { ...s.term, shown: false } } : {}) }));
+/** No shell can start now: no exec path, no running phone, the phone's session ended, or a save runs. */
+export const termOff = (s: AndroidUi) => !s.term.ready || s.runningSince === null || s.ended || s.saving;
+let termApiNow: TermApi | null = null;
+/** The terminal's session (android.ts makes it), which the components and setLayout call; null: none. */
+export const setTermApi = (api: TermApi | null) => void (termApiNow = api);
+export const termApi = () => termApiNow;
+
+/** How long a toast shows, and how long one that stays shows at most. */
+export const TOAST_MS = 6000, STAY_MS = 15000;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+const toastGoes = (toast: Toast) => androidUi.set((s) => (s.toast === toast ? { toast: null } : {}));
+/** Shows a toast in place of the one shown, for as long as its kind says (Toast). */
+export function uiToast(t: Toast) {
+	const toast = { ...t };
+	androidUi.set({ toast });
+	clearTimeout(toastTimer);
+	if (!toast.progress) toastTimer = setTimeout(() => toastGoes(toast), toast.stay ? STAY_MS : TOAST_MS);
+}
+/** A press on the phone takes the toast away, unless it is a stage of an action that goes on (`progress`). */
+export function uiPhonePress() {
+	const toast = androidUi.get().toast;
+	if (!toast || toast.progress) return;
+	clearTimeout(toastTimer);
+	toastGoes(toast);
+}
+
+/** Asks whether Android restarts with `n` CPUs (`text`: android-cpus.ts cpusConfirmText's), in the page's dialog (CpuQuestion.tsx). */
+export function askCpus(text: string, n: number): Promise<boolean> {
+	// One question at a time: one still open is answered no.
+	androidUi.get().cpuAsk?.resolve(false);
+	return new Promise((resolve) => androidUi.set({ cpuAsk: { n, text, resolve } }));
+}
+/** The CPU question's answer: it closes. */
+export function answerCpus(ok: boolean) {
+	const ask = androidUi.get().cpuAsk;
+	if (!ask) return;
+	androidUi.set({ cpuAsk: null });
+	ask.resolve(ok);
+}
+
+/**
+ * Asks whether a save replaces another phone's save, saved `when` (savedWhen; null: a save this page cannot read, of no
+ * known time), of version `android` when that is not the visit's (a loaded file's), in the page's dialog (SaveCards.tsx
+ * ReplaceQuestion).
+ */
+export function askReplace(when: string | null, android: AndroidVersion | null = null): Promise<boolean> {
+	// One question at a time: one still open is answered no.
+	androidUi.get().replaceAsk?.resolve(false);
+	return new Promise((resolve) => androidUi.set({ replaceAsk: { when, android, resolve } }));
+}
+/** The replace question's answer: it closes. */
+export function answerReplace(ok: boolean) {
+	const ask = androidUi.get().replaceAsk;
+	if (!ask) return;
+	androidUi.set({ replaceAsk: null });
+	ask.resolve(ok);
+}
+
+/** Asks whether the saved phone is deleted (SaveCards.tsx DeleteSaveQuestion); a question still open is answered no. */
+export function askDeleteSave(): Promise<boolean> {
+	androidUi.get().deleteSaveAsk?.resolve(false);
+	return new Promise((resolve) => androidUi.set({ deleteSaveAsk: { resolve } }));
+}
+/** Delete save's answer: it closes. */
+export function answerDeleteSave(ok: boolean) {
+	const ask = androidUi.get().deleteSaveAsk;
+	if (!ask) return;
+	androidUi.set({ deleteSaveAsk: null });
+	ask.resolve(ok);
+}
+
+/** Asks whether the phone is shared (ShareCards.tsx ShareQuestion); a question still open is answered no. */
+export function askShare(): Promise<boolean> {
+	androidUi.get().shareAsk?.resolve(false);
+	return new Promise((resolve) => androidUi.set({ shareAsk: { resolve } }));
+}
+/** The share question's answer: it closes. */
+export function answerShare(ok: boolean) {
+	const ask = androidUi.get().shareAsk;
+	if (!ask) return;
+	androidUi.set({ shareAsk: null });
+	ask.resolve(ok);
+}
+
+/** Asks what becomes of the running phone when a shared one arrives (ShareCards.tsx ReceiveRunningQuestion); null: cancel. One still open is answered null. */
+export function askReceiveRunning(): Promise<"download" | "nosave" | null> {
+	androidUi.get().receiveAsk?.resolve(null);
+	return new Promise((resolve) => androidUi.set({ receiveAsk: { resolve } }));
+}
+/** The running-phone question's answer: it closes. */
+export function answerReceiveRunning(a: "download" | "nosave" | null) {
+	const ask = androidUi.get().receiveAsk;
+	if (!ask) return;
+	androidUi.set({ receiveAsk: null });
+	ask.resolve(a);
+}
+
+let machineRan = false;
+/** android.ts ran to its end and started Android's start (main()): a failure before that is the page's (android-main.tsx). */
+export const uiMachineRan = () => {
+	machineRan = true;
+};
+export const machineHasRun = () => machineRan;

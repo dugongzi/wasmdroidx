@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Aditya Salunkhe
+// The rule that picks the android page's layout: the phone beside a column ("wide") or above it ("stack").
+// All sizes are CSS px; pure functions, no DOM. android.css draws with these numbers (android-layout.test.ts reads it).
+// And where the files portal sits on the stage (portalPlace).
+export type Size = { w: number; h: number };
+
+/**
+ * Wide, and a stacked page before Start: the column, the gap, the gutters, the stage's top and bottom padding; and the
+ * window's height a stacked page before Start leaves under its stage, so the brand row and the headline show with it.
+ */
+export const COLUMN_MAX = 420, COLUMN_MIN = 340, GAP = 48, GUTTER = 16, STAGE_PAD_Y = 20, LANDING_PEEK = 151;
+/**
+ * A stacked page while the phone runs: narrow edges, and the slim row under the stage (rounded down from the CSS's), the
+ * column's only part in the first view (the legal footer hangs under it, out of the flow: android.css).
+ */
+export const RUN_GUTTER = 8, RUN_PAD_Y = 12, RUN_PAD_X = 8, ROW_H = 36;
+/** Below this width the page always stacks (android.css's 640 px block), and the running phone is edge to edge: no
+ *  gutters, 8 px of stage above and below it, the slim row with its own padding (6 + 10 px). */
+export const STACK_BELOW = 640, EDGE_PAD_Y = 8, EDGE_ROW_H = 40;
+
+// A screen's native size in CSS px: its device pixels over the device pixel ratio (1 when that is not a usable number).
+export function nativeSize(px: Size, dpr: number | undefined): Size {
+	const d = typeof dpr === "number" && Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+	return { w: px.w / d, h: px.h / d };
+}
+
+export function stagePadX(winW: number): number {
+	return Math.min(88, Math.max(40, 0.05 * winW));
+}
+
+// The largest rectangle of the screen's ratio that fits the stage, never above the screen's own height.
+export function phoneHeight(stage: Size, screen: Size): number {
+	return Math.max(0, Math.min(screen.h, stage.h, (stage.w * screen.h) / screen.w));
+}
+
+// The larger of the two phones a stacked page draws: before Start, and while it runs (the slim row under it).
+export function stackedPhoneHeight(win: Size, screen: Size): number {
+	const before = phoneHeight({ w: win.w - 2 * GUTTER - 2 * stagePadX(win.w), h: win.h - 2 * GUTTER - LANDING_PEEK - 2 * STAGE_PAD_Y }, screen);
+	const running = win.w < STACK_BELOW
+		? phoneHeight({ w: win.w, h: win.h - 2 * EDGE_PAD_Y - EDGE_ROW_H }, screen)
+		: phoneHeight({ w: win.w - 2 * RUN_GUTTER - 2 * RUN_PAD_X, h: win.h - 2 * RUN_GUTTER - 2 * RUN_PAD_Y - ROW_H }, screen);
+	return Math.max(before, running);
+}
+
+export function widePhoneHeight(win: Size, screen: Size, column: number): number {
+	return phoneHeight({ w: win.w - 2 * GUTTER - GAP - column - 2 * stagePadX(win.w), h: win.h - 2 * GUTTER - 2 * STAGE_PAD_Y }, screen);
+}
+
+// Wide with the widest column that keeps the phone as large as the stacked layout draws it; else stack.
+export function chooseLayout(win: Size, screen: Size): { layout: "wide" | "stack"; column: number } {
+	if (win.w < STACK_BELOW) return { layout: "stack", column: 0 };
+	const stacked = stackedPhoneHeight(win, screen);
+	for (let column = COLUMN_MAX; column >= COLUMN_MIN; column--) {
+		if (widePhoneHeight(win, screen, column) >= stacked) return { layout: "wide", column };
+	}
+	return { layout: "stack", column: 0 };
+}
+
+/** The files portal's full width (its height is 150 at this width), and the room right of the phone it needs. */
+export const PORTAL_SIZE = 104, PORTAL_EDGE_BELOW = 80, PORTAL_LABEL_FROM = 120;
+/**
+ * Where the files portal goes for `room`, the CSS px from the phone frame's right edge to the stage's: wide, centred in
+ * that room at min(104, room − 24) px wide, its label under it from 120 px of room; stacked, or a wide room under 80 px,
+ * at the screen's right edge (`edge`) at full size and without a label.
+ */
+export function portalPlace(room: number, layout: "wide" | "stack"): { size: number; edge: boolean; label: boolean } {
+	if (layout === "stack" || room < PORTAL_EDGE_BELOW) return { size: PORTAL_SIZE, edge: true, label: false };
+	return { size: Math.min(PORTAL_SIZE, room - 24), edge: false, label: room >= PORTAL_LABEL_FROM };
+}

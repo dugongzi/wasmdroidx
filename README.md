@@ -138,7 +138,7 @@ wasmdroid also runs on your own computer, from the files of a GitHub release.
 You need Node.js 22 or later, about 1.4 GB of free disk (2.2 GB with every phone), and Chrome, Edge, Firefox or Opera.
 
 ```
-git clone https://github.com/Aditya1404Sal/wasmdroid
+git clone https://github.com/dugongzi/wasmdroidx.git wasmdroid
 cd wasmdroid
 node local/run.mjs
 ```
@@ -162,7 +162,7 @@ To build the page, the image or the phones yourself, see [Build and deploy](#bui
 ## Repo layout
 
 ```
-unkernel/   git submodule: the Android port of unkernel (branch wasmdroid/v3)
+unkernel/   Android port of unkernel, included as source (wasmdroid/v3 at 865724bf)
 worker/     the Cloudflare Worker that serves the private bucket (worker.mjs, its tests, file-bucket.mjs, wrangler.jsonc)
             and Share's rooms (share-room.mjs, a Durable Object)
 site/       build-site.sh builds the page from ./unkernel as one release; assemble-site.mjs puts it in site/dist
@@ -176,7 +176,7 @@ deploy/     r2-put.mjs (upload to R2), wr.sh (wrangler with the token), secrets.
 
 ## Build and deploy (outline)
 
-Clone with `git clone --recurse-submodules`. The site needs inputs that are built with the fork's `guest/` and `kernel/`
+A standard clone includes the unkernel source. The site needs inputs that are built with the fork's `guest/` and `kernel/`
 tooling (see `unkernel/guest/README.md`, "The android image"): the Android kernel bundle, the image folder
 (`android.erofs` and `android.id`), the default kernel, the distros folder and the GL build. The scripts read them
 from environment variables:
@@ -252,7 +252,7 @@ install first: no Python.
 ## License
 
 MIT for this repo (see `LICENSE`). The relay's programs also carry Go's standard library (BSD-3-Clause) and
-[github.com/coder/websocket](https://github.com/coder/websocket) (ISC): `relay/LICENSES.md`. The `unkernel` submodule
+[github.com/coder/websocket](https://github.com/coder/websocket) (ISC): `relay/LICENSES.md`. The `unkernel` directory
 keeps its own licenses: GPL-2.0-or-later unless a file says otherwise, GPL-2.0-only for the Linux kernel patches, and
 MIT for the JavaScript SDK and the page (`js/`, `web/`).
 The Android images that the site serves, one per Android version, hold LineageOS and six F-Droid apps (Calculator, Notes and File Manager from Fossify, Etar, Fennec F-Droid and Aurora Store) and microG, each under its own license. [Legal](https://wasmdroid.dev/legal) lists the sources of each version.
