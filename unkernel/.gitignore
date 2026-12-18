@@ -9,5 +9,9 @@ web/.wland-local/
 web/.vercel/
 web/kernel/
 web/public/distros/
-web/public/dev-assets/
+web/public/dev-assets/*
+!web/public/dev-assets/app-api101-release.apk
+!web/public/dev-assets/JsxposedxFrida-v2.0.1-zygisk-release.zip
+!web/public/dev-assets/Magisk-v31.1.apk
+!web/public/dev-assets/LSPosed-v2.2.2-deflate.zip
 tmp/
