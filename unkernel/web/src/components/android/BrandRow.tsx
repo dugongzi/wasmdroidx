@@ -19,6 +19,7 @@ export function BrandRow({ how, aboutId, className = "" }: { how?: boolean; abou
 				<b className="android-brand">wasm<span>droidx</span></b><span className="android-dev-badge">开发者版</span>
 			</span>
 			<span className="android-landing-links">
+				<button type="button" className="guide-trigger" aria-haspopup="dialog" onClick={() => androidUi.set({ popover: false, sheet: "guide" })}>教程与交流群</button>
 				{how && <a href="#how">运行原理</a>}
 				<a href={SITE.source[0].href} target="_blank" rel="noopener">源码</a>
 				<button id={aboutId} type="button" onClick={() => androidUi.set({ popover: false, sheet: "about" })}>关于</button>

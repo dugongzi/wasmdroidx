@@ -1090,3 +1090,91 @@ button.files-hud { pointer-events: auto; cursor: pointer; }
 	.dock-divider { margin-inline: 2px; }
 	#android-row button svg { width: 17px; height: 17px; }
 }
+
+/* Tutorial directory */
+#android .android-landing-links { flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+#android .guide-trigger { color: light-dark(#205bc4,#8abaff); font-weight: 600; }
+dialog.guide-sheet {
+	width: min(388px, calc(100vw - 28px)); padding: 28px clamp(16px, 6vw, 28px) 12px;
+	border: 1px solid var(--color-line); border-radius: 20px; text-align: center;
+	background: #fff; box-shadow: 0 18px 64px #0a112333;
+}
+:root[data-theme="dark"] dialog.guide-sheet { background: #191b20; }
+.guide-logo { display: block; margin: 0 auto 14px; }
+.guide-close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--color-muted); }
+.guide-close:hover, .guide-links a:hover { background: var(--color-surface); color: var(--color-fg); }
+.guide-sheet h2 { margin: 0 0 6px; font-size: 21px; line-height: 1.4; font-weight: 650; }
+.guide-sheet p, .guide-dismiss { color: var(--color-muted); }
+.guide-sheet a, .muxue-ad { text-decoration: none; }
+.guide-main, .guide-links a, .guide-links span, .muxue-brand, .muxue-visit { display: flex; align-items: center; }
+.guide-sheet .guide-main {
+	justify-content: center; gap: 6px; margin: 20px 0 22px; min-height: 44px; border-radius: 11px;
+	color: var(--color-bg); background: var(--color-fg); font-size: 14px; font-weight: 600;
+}
+.guide-sheet .guide-main:hover { opacity: .87; }
+.guide-sheet h3 { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.guide-sheet h3::before, .guide-sheet h3::after { content: ""; flex: 1; height: 1px; background: var(--color-line); }
+.guide-links { display: grid; grid-template-columns: repeat(4,1fr); }
+.guide-links a { color: inherit; flex-direction: column; gap: 7px; border-radius: 10px; padding-block: 9px; font-size: 12px; }
+.guide-links span { justify-content: center; width: 36px; height: 36px; color: white; border-radius: 11px; }
+.guide-links .douyin { background: #12141b; }
+.guide-links .bili { background: #169fda; }
+.guide-links .kuaishou { background: #fc591d; }
+.guide-links .red { background: #f22e50; }
+.guide-dismiss { display: block; margin: 6px auto 0; padding: 10px 20px; }
+.guide-dismiss:hover { color: var(--color-fg); }
+
+/* Keep the four profiles outside the advertisement link. */
+#left .muxue-card {
+	position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 222px;
+	border: 1px solid #364967; border-radius: 18px; background: #142139; color: #f5faff;
+	box-shadow: 0 12px 32px -10px #08163361; font: 14px/1.4 var(--font-sans);
+}
+.muxue-card .muxue-ad { display: flex; flex-direction: column; align-items: flex-start; padding: 17px; color: inherit; border-radius: 17px; }
+.muxue-brand { gap: 8px; font-size: 17px; font-weight: 600; }
+.muxue-brand img { border-radius: 9px; }
+.muxue-ad small { position: absolute; right: 48px; top: 27px; font-size: 10px; color: #c5d5ec; }
+.muxue-ad strong { margin-top: 14px; font-weight: 500; }
+.muxue-ad b { font-size: 32px; line-height: 1.2; color: #96e3ff; letter-spacing: -.04em; }
+.muxue-copy { font-size: 18px; font-weight: 600; margin: 3px 0 6px; }
+.muxue-proof { color: #c9d9ee; font-size: 13px; }
+.muxue-visit { width: 100%; margin-top: 15px; padding: 9px 12px; border-radius: 10px; justify-content: space-between; color: #122746; background: #ceecff; font-weight: 600; font-size: 13px; }
+.muxue-ad:hover .muxue-visit { background: white; }
+.muxue-card nav { padding: 12px 9px 10px; border-top: 1px solid #ffffff21; }
+.muxue-card h3 { margin: 0 8px 6px; color: #c9d9ee; font-size: 12px; }
+.muxue-card .guide-links a { padding: 6px 0; font-size: 11px; text-decoration: none; }
+.muxue-card .guide-links a:hover { background: #ffffff18; color: white; }
+.muxue-card .guide-links span { width: 30px; height: 30px; border-radius: 9px; }
+#left:fullscreen .muxue-card, #android.drop .muxue-card { display: none; }
+.muxue-toggle { display: grid; place-items: center; cursor: pointer; border-radius: 10px; }
+.muxue-toggle[aria-expanded="true"] {
+	position: absolute; top: 18px; right: 10px; width: 32px; height: 32px;
+	color: #dceaff; background: #ffffff12;
+}
+.muxue-toggle[aria-expanded="true"]:hover { background: #ffffff26; }
+.muxue-toggle:focus-visible { outline: 2px solid #72bcff; outline-offset: 2px; }
+#left .muxue-card:has(.muxue-toggle[aria-expanded="false"]) {
+	width: fit-content; background: transparent; border: 0; border-radius: 10px;
+}
+.muxue-toggle img { border-radius: 10px; }
+@container (width < 980px) or (aspect-ratio < 5/4) or (height < 370px) {
+	#left .muxue-card { top: 4px; right: 5px; transform: none; width: min(364px, calc(100cqw - 10px)); border-radius: 12px; }
+	.muxue-card .muxue-ad { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 6px; padding: 6px 44px 6px 8px; font-size: 11px; }
+	.muxue-toggle[aria-expanded="true"] { top: 8px; right: 6px; }
+	#left:not(:fullscreen):has(.muxue-toggle[aria-expanded="false"]) .android-frame {
+		width: min(100cqw, calc((100cqh - 54px) * var(--pw) / var(--ph)), var(--native)); translate: 0 26px;
+	}
+	.muxue-brand { font-size: 12px; gap: 4px; }
+	.muxue-brand img { width: 22px; height: 22px; border-radius: 6px; }
+	.muxue-ad small { position: static; grid-row: 2; text-align: center; }
+	.muxue-ad strong { margin: 0; text-align: right; }
+	.muxue-ad b { font-size: 15px; }
+	.muxue-copy { margin: 0; font-size: 12px; }
+	.muxue-proof { grid-row: 2; grid-column: 2 / 4; text-align: right; font-size: 11px; }
+	.muxue-visit,.muxue-card h3 { display: none; }
+	.muxue-card nav { padding: 2px 4px; }
+	.muxue-card .guide-links a { flex-direction: row; justify-content: center; gap: 4px; padding: 5px 0; }
+	.muxue-card .guide-links span { width: 20px; height: 20px; border-radius: 6px; }
+	.muxue-card svg { width: 14px; height: 14px; }
+	#left:not(:fullscreen) .android-frame { width: min(100cqw, calc((100cqh - 100px) * var(--pw) / var(--ph)), var(--native)); translate: 0 49px; }
+}

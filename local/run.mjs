@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Aditya Salunkhe
-// Runs wasmdroid on this computer: node local/run.mjs [--all] [--relay-log FILE]
+// Runs wasmdroid on this computer: node local/run.mjs [--all | --prepare] [--relay-log FILE]
+// --prepare downloads only the page and image for packaging, then exits without starting a server.
 // The first run downloads the release's files (local/release.json: the page, the Android image and the 1080 x 4 CPUs
 // phone) into local-data/, checks each one's SHA-256 and unpacks the page; then it serves the page on
 // http://127.0.0.1:8497 with the phone's internet through this computer's own connection (serve-local.mjs, wisp.mjs).
@@ -31,9 +32,10 @@ const release = JSON.parse(readFileSync(path.join(HERE, "release.json"), "utf8")
 
 let args;
 try {
-	args = parseArgs({ options: { all: { type: "boolean" }, "relay-log": { type: "string" }, help: { type: "boolean", short: "h" } } }).values;
+	args = parseArgs({ options: { all: { type: "boolean" }, prepare: { type: "boolean" }, "relay-log": { type: "string" }, help: { type: "boolean", short: "h" } } }).values;
+	if (args.prepare && args.all) throw new Error("Choose --prepare or --all");
 } catch (e) {
-	console.error(`${e.message}\nusage: node local/run.mjs [--all] [--relay-log FILE]`);
+	console.error(`${e.message}\nusage: node local/run.mjs [--all | --prepare] [--relay-log FILE]`);
 	process.exit(2);
 }
 if (args.help) {
@@ -207,7 +209,8 @@ function unpackPage() {
 }
 
 // First: the page, the image and the first phone (every phone with --all).
-const now = [release.page, release.image, ...(args.all ? release.phones : release.phones.slice(0, 1)).flatMap((p) => p.files)];
+const phones = args.prepare ? [] : args.all ? release.phones : release.phones.slice(0, 1);
+const now = [release.page, release.image, ...phones.flatMap((p) => p.files)];
 const missing = [];
 for (const f of now) if (!(await have(f))) missing.push(f);
 if (missing.length) {
@@ -220,6 +223,10 @@ if (missing.length) {
 	}
 }
 const site = unpackPage();
+if (args.prepare) {
+	console.log("Base page and Android image ready for packaging.");
+	process.exit(0);
+}
 
 // The phones the page asks for later: downloaded then, both files at once. While one downloads, its answer streams
 // from the growing file, and its last byte waits for the SHA-256 check.

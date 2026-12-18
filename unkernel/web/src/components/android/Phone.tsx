@@ -13,16 +13,20 @@
 // The canvas has no border or padding (a check maps taps by its content box) and stays the page's first canvas. A
 // visit that cannot run Android hides it (the card with why is a notice, Page.tsx). A press on the phone takes a
 // toast away (uiPhonePress).
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { nativeSize } from "../../android-layout.ts";
 import { uiPhonePress, useAndroidUi } from "../../android-ui.ts";
 import { RES } from "../../wasmdroid-visit.ts";
+import { ProfileLinks } from "./ProfileLinks.tsx";
+import muxueLogo from "../../assets/muxue.png?url";
 import { Circle } from "./Circle.tsx";
 import { FilesHud, FilesLive } from "./FilesHud.tsx";
 import { FilesPortal } from "./FilesPortal.tsx";
 import { StageDot } from "./StageDot.tsx";
 
 export function Phone() {
+	const [collapsed, setCollapsed] = useState(false);
+	const toggleLabel = collapsed ? "展开沐雪 AI 广告" : "收起沐雪 AI 广告";
 	const error = useAndroidUi((s) => !!s.error);
 	const res = useAndroidUi((s) => s.ran ?? s.res);
 	const phase = useAndroidUi((s) => s.phase);
@@ -39,6 +43,30 @@ export function Phone() {
 					<FilesHud where="phone" />
 				</div>
 			</div>
+			<aside className="muxue-card" aria-label="沐雪 AI 与个人主页">
+				<button type="button" className="muxue-toggle" aria-expanded={!collapsed} aria-controls="muxue-content"
+					aria-label={toggleLabel} title={toggleLabel} onClick={() => setCollapsed(value => !value)}>
+					{collapsed ? <img src={muxueLogo} alt="" width={40} height={40} /> : (
+						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+							<path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+						</svg>
+					)}
+				</button>
+				<div id="muxue-content" hidden={collapsed}>
+					<a className="muxue-ad" href="https://muxueai.pro/" target="_blank" rel="noopener noreferrer">
+						<span className="muxue-brand"><img src={muxueLogo} width={34} height={34} alt="" />沐雪 AI</span>
+						<small>广告</small>
+						<strong>最低 <b>0.038</b> 倍率</strong>
+						<span className="muxue-copy">不降智 GPT</span>
+						<span className="muxue-proof">全网 20 万粉丝，技术有保障</span>
+						<span className="muxue-visit">前往官网 <span aria-hidden="true">↗</span></span>
+					</a>
+					<nav aria-label="我的个人主页">
+						<h3>我的个人主页</h3>
+						<ProfileLinks />
+					</nav>
+				</div>
+			</aside>
 			<StageDot where="corner" />
 			<FilesPortal />
 			<FilesHud where="stage" />

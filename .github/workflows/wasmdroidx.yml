@@ -1,0 +1,137 @@
+name: wasmdroidx
+
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Check web and build on tags or manual runs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: Install locked dependencies
+        working-directory: unkernel
+        run: |
+          npm install --global pnpm@12.14.0
+          pnpm install --frozen-lockfile
+
+      - name: Check types and run layout and news tests
+        working-directory: unkernel
+        run: |
+          pnpm typecheck:web
+          node --test web/test/android-layout.test.ts web/test/wasmdroid-news.test.ts
+
+      - name: Build Android 17 package
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        run: |
+          node local/run.mjs --prepare
+          bash local/package.sh
+          cd release
+          sha256sum wasmdroidx-android17.zip > wasmdroidx-android17.zip.sha256
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        with:
+          name: wasmdroidx-android17
+          path: release/wasmdroidx-android17.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  windows:
+    name: Build Windows x64 portable package
+    needs: web
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: local
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          architecture: x64
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasmdroidx-android17
+          path: release
+
+      - name: Verify input and package the launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'release/wasmdroidx-android17.zip'
+          $expected = ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Android package checksum mismatch'
+          }
+          $node = (Get-Command node.exe).Source
+          $license = Join-Path (Split-Path $node) 'LICENSE'
+          if (!(Test-Path -LiteralPath $license)) {
+            $version = & $node -p 'process.version'
+            $license = Join-Path $env:RUNNER_TEMP 'NODE-LICENSE.txt'
+            Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile $license
+          }
+          ./local/package-windows.ps1 -NodeExe $node -NodeLicense $license
+          python -m zipfile -t release/wasmdroidx-Windows-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasmdroidx-Windows-x64
+          path: release/wasmdroidx-Windows-x64.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    name: Publish download link
+    needs: windows
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - name: Create a release without binary attachments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            echo "Release already exists. Keeping its notes."
+            exit 0
+          fi
+          gh release create "$TAG" --verify-tag --title "wasmdroidx $TAG" --notes-file - <<'NOTES'
+          ## 下载 · Download
+
+          **[迅雷网盘 · Xunlei Drive](https://pan.xunlei.com/s/VP99T0hru65U2ryiZ0r65iq_A1?pwd=ew8n)**　提取码 / Access code `ew8n`
+
+          请在网盘中选择与本页标签对应的版本。下方的 Source code 仅包含源码。
+          Select the matching version in Xunlei Drive. The Source code archives below do not include the app.
+          NOTES

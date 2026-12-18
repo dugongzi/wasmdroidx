@@ -165,6 +165,9 @@ test("the landing's state: circle, resolution and phase; has1440 is false until 
 	assert.equal(androidUi.get().has1440, true);
 	setPhase("phone");
 	assert.equal(androidUi.get().phase, "phone", "the landing words are shown only in the landing phase");
+	setLayout({ w: 1440, h: 900 }, { w: 1080, h: 1920 });
+	assert.deepEqual([androidUi.get().layout, androidUi.get().column], ["stack", 0], "the running phone uses a dock even on desktop");
+	setPhase("landing");
 });
 
 test("setLayout: the layout rule's choice in the store; a call with the same choice notifies no one", () => {

@@ -21,6 +21,7 @@ import { ErrorCard } from "../Dialog.tsx";
 import { ToastView } from "../ToastView.tsx";
 import { AboutSheet } from "./AboutSheet.tsx";
 import { AndroidQuestion } from "./AndroidQuestion.tsx";
+import { GuideSheet } from "./GuideSheet.tsx";
 import { WhatsNewSheet } from "./WhatsNewSheet.tsx";
 import { Column } from "./Column.tsx";
 import { CpuQuestion } from "./CpuQuestion.tsx";
@@ -71,6 +72,7 @@ export function Page() {
 			<ReceiveRunningQuestion />
 			<DeleteSaveQuestion />
 			<AboutSheet />
+			<GuideSheet />
 			<WhatsNewSheet />
 			<RelaySheet />
 			<DetailsSheet />
