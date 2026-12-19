@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="48" viewBox="0 0 256 48">
+  <rect width="256" height="48" rx="10" fill="#5546d7"/>
+  <path d="M22 13h10q2 0 2 2v18q0 2-2 2H22q-2 0-2-2V15q0-2 2-2ZM25 31h4" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="145" y="30" text-anchor="middle" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" fill="white">手机端新人活动</text>
+</svg>

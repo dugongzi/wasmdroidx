@@ -28,14 +28,16 @@
 
 <table align="center">
   <tr>
-    <th align="center" width="33%">Documentation</th>
-    <th align="center" width="33%">Releases</th>
-    <th align="center" width="33%">Muxue AI</th>
+    <th align="center" width="25%">Documentation</th>
+    <th align="center" width="25%">Releases</th>
+    <th align="center" width="25%">Muxue AI</th>
+    <th align="center" width="25%">Qwen Work</th>
   </tr>
   <tr>
     <td align="center"><a href="https://www.yuque.com/ababa-haoqq/uzut3i/ntvfgf7osrs0gl3z"><b>User guide (Chinese)</b></a></td>
     <td align="center"><a href="https://github.com/dugongzi/wasmdroidx/releases"><b>GitHub Releases</b></a></td>
     <td align="center"><a href="https://muxueai.pro"><b>muxueai.pro</b></a></td>
+    <td align="center"><a href="README_1.md"><b>Download page</b></a></td>
   </tr>
 </table>
 

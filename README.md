@@ -28,14 +28,16 @@
 
 <table align="center">
   <tr>
-    <th align="center" width="33%">文档</th>
-    <th align="center" width="33%">版本发布</th>
-    <th align="center" width="33%">沐雪 AI</th>
+    <th align="center" width="25%">文档</th>
+    <th align="center" width="25%">版本发布</th>
+    <th align="center" width="25%">沐雪 AI</th>
+    <th align="center" width="25%">环境配置提示词</th>
   </tr>
   <tr>
     <td align="center"><a href="https://www.yuque.com/ababa-haoqq/uzut3i/ntvfgf7osrs0gl3z"><b>使用教程</b></a></td>
     <td align="center"><a href="https://github.com/dugongzi/wasmdroidx/releases"><b>GitHub Releases</b></a></td>
     <td align="center"><a href="https://muxueai.pro"><b>muxueai.pro</b></a></td>
+    <td align="center"><a href="README_1.md"><b>获取</b></a></td>
   </tr>
 </table>
 
